@@ -1,10 +1,12 @@
 import type { RouteSource, Stop } from '@/core/data/geojson'
 import { lineColour, lineHeader } from '@/core/data/lines'
 import { directionLabel, displayLineName, displayStopName } from '@/ui/format'
+import { modeLabel } from '@/core/data/geojson'
 import { useState } from 'react'
 import { Button } from '@/ui/components/ui/button'
 import { Panel } from '@/ui/components/Panel'
 import { LineBadge } from '@/ui/components/LineBadge'
+import { ModeIcon } from '@/ui/components/ModeIcon'
 import { cn } from '@/lib/utils'
 
 interface LinePanelProps {
@@ -48,6 +50,10 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
           <h2 className="truncate text-[16px] leading-6 font-semibold">{displayLineName(header)}</h2>
           <p className="ui-code truncate text-ink-subtle">
             {header.tags.operator ? `${header.tags.operator} · ` : ''}relation {current.id}
+          </p>
+          <p className="flex items-center gap-1 text-caption leading-4 text-ink-subtle">
+            <ModeIcon mode={header.tags.route ?? ''} className="flex-none" />
+            <span>{modeLabel(current)}</span>
           </p>
         </div>
         <Button variant="ghost" size="sm" onClick={onBack}>

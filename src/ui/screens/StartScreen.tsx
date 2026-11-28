@@ -11,6 +11,7 @@ import { displayLineName } from '@/ui/format'
 import { StationPanel } from '@/ui/map/StationPanel'
 import { Panel } from '@/ui/components/Panel'
 import { LineBadge } from '@/ui/components/LineBadge'
+import { ModeIcon } from '@/ui/components/ModeIcon'
 import { Button } from '@/ui/components/ui/button'
 
 // A floating panel over the full-screen map. Place search goes to Nominatim on Enter and lists the matches.
@@ -237,7 +238,10 @@ export function StartScreen() {
                         <LineBadge colour={lineColour(group[0])} reference={group[0].tags.ref || '?'} className="min-w-7" />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[13px] leading-5 font-semibold">{displayLineName(group[0])}</span>
-                          <span className="block truncate text-caption leading-4 text-ink-subtle">{modeLabel(group[0])}</span>
+                          <span className="flex min-w-0 items-center gap-1 text-caption leading-4 text-ink-subtle">
+                            <ModeIcon mode={group[0].tags.route ?? ''} className="flex-none" />
+                            <span className="truncate">{modeLabel(group[0])}</span>
+                          </span>
                         </span>
                       </button>
                     </li>
