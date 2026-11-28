@@ -1,4 +1,4 @@
-import type { RouteSource, Stop } from '@/core/data/geojson'
+import { stationDetails, type RouteSource, type Stop } from '@/core/data/geojson'
 import { lineColour, lineHeader } from '@/core/data/lines'
 import { directionLabel, displayLineName, displayStopName } from '@/ui/format'
 import { modeLabel } from '@/core/data/geojson'
@@ -117,6 +117,8 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
         {stops.map((stop, index) => {
           const active = stop.key === selectedStopKey
           const kind = stop.key.startsWith('w') ? 'way' : 'node'
+          const details = stationDetails(variants, current, stop)
+          const platformCount = details.platforms.length
           return (
             <li key={stop.key}>
               <button
@@ -135,6 +137,15 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
                   </span>
                   <span className="ui-code block truncate text-ink-subtle">
                     {kind} {stop.key.slice(1)}
+                    {stop.role && stop.role !== 'stop' ? ` · ${stop.role}` : ''}
+                  </span>
+                  <span className="mt-0.5 flex flex-wrap gap-1.5 text-[11px] leading-4">
+                    <span className="rounded border border-border px-1.5 text-ink-muted">
+                      {details.otherStops.length > 0 ? 'both routes' : 'this route'}
+                    </span>
+                    <span className={cn('rounded px-1.5', platformCount > 0 ? 'bg-accent-tint font-semibold text-accent' : 'text-ink-subtle')}>
+                      {platformCount > 0 ? `${platformCount} platform${platformCount > 1 ? 's' : ''}` : 'no platform on the map'}
+                    </span>
                   </span>
                 </span>
               </button>

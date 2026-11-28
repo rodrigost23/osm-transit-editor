@@ -6,6 +6,7 @@ import {
   modeLabel,
   platformsOfStop,
   platformsToGeoJSON,
+  stationDetails,
   sharedStationsToGeoJSON,
   stopsToGeoJSON,
   type RouteSource,
@@ -434,5 +435,30 @@ describe('a turned way keeps the side of the corridor', () => {
     const sideTurned = shiftOf(turned[0])
     expect(sideShared).not.toBe(0)
     expect(sideTurned).toBe(sideShared)
+  })
+})
+
+describe('stationDetails', () => {
+  it('lists the other route stop, its platforms and the platforms this route does not list', () => {
+    const outline: [number, number][] = [[-43.2, -22.9], [-43.21, -22.91]]
+    const shared = { key: 'w1', name: 'Carioca', ref: '', lat: -22.905, lon: -43.205, outline }
+    const onlyOther = { key: 'w2', name: 'Carioca', ref: '', lat: -22.905, lon: -43.205, outline }
+    const here: RouteSource = { id: 1, tags: { colour: '#ff0000' }, lines: [], stops: [stop], platforms: [shared] }
+    const there: RouteSource = {
+      id: 2,
+      tags: { colour: '#ff0000', to: 'Uruguai' },
+      lines: [],
+      stops: [{ key: 'n8', name: 'Carioca - Sentido Uruguai', lat: -22.9, lon: -43.18, role: 'stop_exit_only' }],
+      platforms: [shared, onlyOther],
+    }
+    const details = stationDetails([here, there], here, stop)
+    expect(details.platforms.map((platform) => platform.key)).toEqual(['w1'])
+    expect(details.otherStops).toEqual([{ route: there, stop: there.stops?.[0] }])
+    expect(details.otherPlatforms.map((item) => item.platform.key)).toEqual(['w2'])
+  })
+
+  it('has no other stops when the line has one route', () => {
+    const only: RouteSource = { id: 1, tags: {}, lines: [], stops: [stop] }
+    expect(stationDetails([only], only, stop)).toEqual({ otherStops: [], platforms: [], otherPlatforms: [] })
   })
 })

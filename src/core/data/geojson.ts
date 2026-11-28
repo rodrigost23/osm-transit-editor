@@ -754,3 +754,30 @@ export function platformsToGeoJSON(routes: readonly RouteSource[]): LineFeatureC
   }
   return { type: 'FeatureCollection', features }
 }
+
+/** What one station shows in each route of its line: the stops and platforms it has there. */
+export interface StationDetails {
+  /** The stop of each other route of the line at the same station, with that route. */
+  otherStops: { route: RouteSource; stop: Stop }[]
+  /** The platforms of the selected route at the station. */
+  platforms: Platform[]
+  /** The platforms of the other routes at the station that the selected route does not list, with their route. */
+  otherPlatforms: { route: RouteSource; platform: Platform }[]
+}
+
+/** The stops and platforms of a station in the routes of its line. Routes are the line's variants, one per direction. */
+export function stationDetails(variants: readonly RouteSource[], route: RouteSource, stop: Stop): StationDetails {
+  const identity = stop.name ? stationName(stop.name) : ''
+  const otherStops: StationDetails['otherStops'] = []
+  const otherPlatforms: StationDetails['otherPlatforms'] = []
+  const listed = new Set(platformsOfStop(route, stop).map((platform) => platform.key))
+  for (const other of variants) {
+    if (other.id === route.id) continue
+    const match = (other.stops ?? []).find((candidate) => identity !== '' && stationName(candidate.name) === identity)
+    if (match) otherStops.push({ route: other, stop: match })
+    for (const platform of platformsOfStop(other, stop)) {
+      if (!listed.has(platform.key)) otherPlatforms.push({ route: other, platform })
+    }
+  }
+  return { otherStops, platforms: platformsOfStop(route, stop), otherPlatforms }
+}
