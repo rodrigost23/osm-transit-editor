@@ -143,13 +143,13 @@ export function StartScreen() {
           }}
         />
       ) : (
-        <div className="absolute top-3 left-3 z-10 flex w-[360px] max-w-[calc(100%-24px)] flex-col gap-3">
-          <div className="relative" ref={searchRef}>
+        <Panel size="md" className="absolute top-3 left-3 z-10 max-w-[calc(100%-24px)]">
+          <div className="relative border-b border-border-subtle p-3" ref={searchRef}>
             <form onSubmit={search}>
               <label htmlFor="place-search" className="sr-only">
                 Go to a place
               </label>
-              <div className="flex h-9 items-center gap-2 rounded-lg border border-border-control bg-surface px-3 shadow-panel focus-within:border-accent focus-within:shadow-focus">
+              <div className="flex h-9 items-center gap-2 px-1 text-ink-subtle">
                 <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="flex-none text-ink-subtle">
                   <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
                   <path d="M10.5 10.5 L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
@@ -169,7 +169,7 @@ export function StartScreen() {
                     setResultsOpen(false)
                   }}
                   onKeyDown={onSearchKey}
-                  className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-ink placeholder:text-ink-subtle outline-none"
+                  className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-ink placeholder:text-ink-subtle outline-none focus-visible:outline-none"
                 />
               </div>
             </form>
@@ -201,7 +201,7 @@ export function StartScreen() {
               </ul>
             )}
           </div>
-          <Panel size="md">
+          <div>
             <div className="flex items-center justify-between gap-2 border-b border-border-subtle px-4 pt-3 pb-2.5">
               <div className="min-w-0">
                 <h2 className="text-[14px] leading-5 font-semibold">Lines on screen</h2>
@@ -257,8 +257,8 @@ export function StartScreen() {
             <p className="rounded-b-xl border-t border-border-subtle bg-surface-sunken px-4 py-2 text-caption text-ink-subtle">
               Place search by Nominatim. Map data © OpenStreetMap contributors.
             </p>
-          </Panel>
-        </div>
+          </div>
+        </Panel>
       )}
       {selectedRoute && selectedStop && stationIndex >= 0 && (
         <StationPanel
