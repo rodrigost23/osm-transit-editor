@@ -1,25 +1,40 @@
 import { describe, expect, it, vi } from 'vitest'
-import { searchPlace } from '@/core/data/nominatim'
+import { searchPlaces } from '@/core/data/nominatim'
 
-describe('searchPlace', () => {
-  it('returns the first match as numbers, with its name', async () => {
+describe('searchPlaces', () => {
+  it('returns the matches as numbers, with their names, in order', async () => {
     const fetchFn = vi.fn(async () =>
-      new Response(JSON.stringify([{ lat: '-22.9068', lon: '-43.1729', display_name: 'Rio de Janeiro, Brasil' }]), { status: 200 }),
+      new Response(
+        JSON.stringify([
+          { lat: '-22.9068', lon: '-43.1729', display_name: 'Rio de Janeiro, Brasil' },
+          { lat: '-22.5', lon: '-43.0', display_name: 'Petrópolis, Brasil' },
+        ]),
+        { status: 200 },
+      ),
     )
-    const place = await searchPlace('Rio de Janeiro', 'https://nominatim.test', fetchFn)
-    expect(place).toEqual({ lat: -22.9068, lon: -43.1729, name: 'Rio de Janeiro, Brasil' })
-    expect(String((fetchFn.mock.calls[0] as unknown as [string])[0])).toBe('https://nominatim.test/search?format=json&limit=1&q=Rio%20de%20Janeiro')
+    const places = await searchPlaces('Rio de Janeiro', 'https://nominatim.test', fetchFn)
+    expect(places).toEqual([
+      { lat: -22.9068, lon: -43.1729, name: 'Rio de Janeiro, Brasil' },
+      { lat: -22.5, lon: -43.0, name: 'Petrópolis, Brasil' },
+    ])
+    expect(String((fetchFn.mock.calls[0] as unknown as [string])[0])).toBe(
+      'https://nominatim.test/search?format=json&limit=5&q=Rio%20de%20Janeiro',
+    )
   })
 
-  it('returns null when nothing matches or the coordinates are not numbers', async () => {
+  it('skips matches whose coordinates are not numbers', async () => {
+    const mixed = async () =>
+      new Response('[{"lat":"x","lon":"1","display_name":"?"},{"lat":"1","lon":"2","display_name":"Ok"}]', { status: 200 })
+    expect(await searchPlaces('x', 'https://n.test', mixed)).toEqual([{ lat: 1, lon: 2, name: 'Ok' }])
+  })
+
+  it('returns an empty list when nothing matches', async () => {
     const none = async () => new Response('[]', { status: 200 })
-    expect(await searchPlace('x', 'https://n.test', none)).toBeNull()
-    const bad = async () => new Response('[{"lat":"x","lon":"1","display_name":"?"}]', { status: 200 })
-    expect(await searchPlace('x', 'https://n.test', bad)).toBeNull()
+    expect(await searchPlaces('x', 'https://n.test', none)).toEqual([])
   })
 
   it('throws with the HTTP status when the service refuses', async () => {
     const refused = async () => new Response('busy', { status: 429 })
-    await expect(searchPlace('x', 'https://n.test', refused)).rejects.toThrow('HTTP 429')
+    await expect(searchPlaces('x', 'https://n.test', refused)).rejects.toThrow('HTTP 429')
   })
 })

@@ -1,9 +1,9 @@
 import { cn } from '@/lib/utils'
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { config } from '@/core/config'
 import { modeLabel, type RouteSource, type Stop } from '@/core/data/geojson'
 import { groupLines, lineColour, lineHeader, lineKey, lineVariants, routeCentre } from '@/core/data/lines'
-import { searchPlace } from '@/core/data/nominatim'
+import { searchPlaces, type Place } from '@/core/data/nominatim'
 import { describeError } from '@/core/data/route-loader'
 import { MapView, type MapTarget } from '@/ui/map/MapView'
 import { LinePanel } from '@/ui/map/LinePanel'
@@ -13,11 +13,16 @@ import { Badge } from '@/ui/components/ui/badge'
 import { Button } from '@/ui/components/ui/button'
 import { Card } from '@/ui/components/ui/card'
 
-// A floating panel over the full-screen map. Place search goes to Nominatim on submit.
+// A floating panel over the full-screen map. Place search goes to Nominatim on Enter and lists the matches.
 // The list shows the lines on screen, from the routes already loaded, so it needs no request.
 export function StartScreen() {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
+  const [results, setResults] = useState<Place[] | null>(null)
+  const [resultsOpen, setResultsOpen] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(-1)
+  const searchRef = useRef<HTMLDivElement>(null)
+  const searchCount = useRef(0)
   const [target, setTarget] = useState<MapTarget | undefined>()
   const [known, setKnown] = useState<RouteSource[]>([])
   const [visible, setVisible] = useState<RouteSource[]>([])
@@ -28,6 +33,16 @@ export function StartScreen() {
   // Each line is listed under its route_master's name and colour, or its own when it has none.
   const lines = groupLines(visible).map((group) => [lineHeader(group[0]), ...group.slice(1)])
   const reloadRef = useRef<() => void>(() => {})
+  const listOpen = resultsOpen && results !== null
+
+  // A click anywhere outside the search field closes its results.
+  useEffect(() => {
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!searchRef.current?.contains(event.target as Node)) setResultsOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    return () => document.removeEventListener('pointerdown', closeOnOutsideClick)
+  }, [])
   const selectedRoute = known.find((route) => route.id === selectedId)
   const variants = selectedRoute ? lineVariants(known, selectedRoute.id) : []
   const stationList = selectedRoute ? (selectedRoute.stops ?? []).filter((stop) => stop.name) : []
@@ -48,23 +63,54 @@ export function StartScreen() {
     if (centre) setTarget({ ...centre, zoom: 13, id: Date.now() })
   }
 
+  // Moves the map to a place from the results and closes the list.
+  const choosePlace = (place: Place) => {
+    setResultsOpen(false)
+    setActiveIndex(-1)
+    setTarget({ lat: place.lat, lon: place.lon, zoom: 13, id: Date.now() })
+    setStatus(place.name)
+  }
+
   // Nominatim is asked only when the user submits, never while typing.
   const search = async (event: FormEvent) => {
     event.preventDefault()
     const text = query.trim()
     if (!text) return
+    const request = ++searchCount.current
+    setResultsOpen(true)
+    setResults(null)
+    setActiveIndex(-1)
     setStatus('Searching…')
     try {
-      const place = await searchPlace(text, config.nominatimUrl)
-      if (!place) {
-        setStatus('No place found.')
-        return
-      }
-      setTarget({ lat: place.lat, lon: place.lon, zoom: 13, id: Date.now() })
-      setStatus(place.name)
+      const places = await searchPlaces(text, config.nominatimUrl)
+      if (request !== searchCount.current) return
+      setResults(places)
+      setStatus('')
     } catch (error) {
+      if (request !== searchCount.current) return
       console.error('Place search failed:', error)
+      setResultsOpen(false)
       setStatus(`Search failed: ${describeError(error)}.`)
+    }
+  }
+
+  // Arrow keys move through the results, Enter picks the highlighted one (or searches), Esc closes the list.
+  const onSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape' && listOpen) {
+      event.preventDefault()
+      setResultsOpen(false)
+      return
+    }
+    if (!listOpen || !results?.length) return
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setActiveIndex((index) => (index + 1) % results.length)
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setActiveIndex((index) => (index <= 0 ? results.length - 1 : index - 1))
+    } else if (event.key === 'Enter' && activeIndex >= 0) {
+      event.preventDefault()
+      choosePlace(results[activeIndex])
     }
   }
 
@@ -105,14 +151,52 @@ export function StartScreen() {
           <label htmlFor="place-search" className="text-xs font-medium text-muted-foreground">
             Go to a place
           </label>
-          <input
-            id="place-search"
-            type="search"
-            placeholder="e.g. Rio de Janeiro"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
-          />
+          <div ref={searchRef} className="relative">
+            <input
+              id="place-search"
+              type="search"
+              role="combobox"
+              autoComplete="off"
+              aria-expanded={listOpen}
+              aria-controls="place-results"
+              aria-activedescendant={listOpen && activeIndex >= 0 ? `place-result-${activeIndex}` : undefined}
+              placeholder="e.g. Rio de Janeiro"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                setResultsOpen(false)
+              }}
+              onKeyDown={onSearchKey}
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            />
+            {listOpen && (
+              <ul
+                id="place-results"
+                role="listbox"
+                aria-label="Place results"
+                className="absolute top-full right-0 left-0 z-20 mt-1 grid max-h-[40vh] gap-0.5 overflow-y-auto rounded-md border border-border bg-background p-1 shadow-md"
+              >
+                {results.length === 0 && <li className="px-2 py-1.5 text-[13px] text-muted-foreground">No results</li>}
+                {results.map((place, index) => (
+                  <li
+                    key={`${place.lat},${place.lon}`}
+                    id={`place-result-${index}`}
+                    role="option"
+                    aria-selected={index === activeIndex}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => choosePlace(place)}
+                    className={cn(
+                      'cursor-pointer rounded-sm px-2 py-1.5 text-[13px] leading-snug text-foreground',
+                      index === activeIndex && 'bg-muted',
+                    )}
+                  >
+                    {place.name}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </form>
         <div className="mt-4 grid gap-2">
           <div className="flex min-w-0 items-center justify-between">
