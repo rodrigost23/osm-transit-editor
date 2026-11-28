@@ -42,6 +42,29 @@ describe('RouteLoader.cached', () => {
     expect(calls).toEqual([])
   })
 
+  it('refetches a saved route that predates platforms', async () => {
+    const store = new MemoryStore(300)
+    await new RouteLoader('https://osm.test', { store, fetchFn: okFetch }).load(BOX, new AbortController().signal)
+    // Make the saved routes look like the ones kept before platforms were read.
+    for (const [key, entry] of await store.scan('route/')) {
+      const older = { ...(entry.value as object) } as Record<string, unknown>
+      delete older.platforms
+      await store.set(key, { ...entry, value: older })
+    }
+    const calls: string[] = []
+    const fetchFn = async (url: string) => {
+      calls.push(url)
+      return okFetch(url)
+    }
+    // The refresh waits a few seconds before it asks, so the test skips that wait.
+    await new RouteLoader('https://osm.test', { store, fetchFn, sleep: async () => {} }).load(BOX, new AbortController().signal)
+    // The refresh runs in the background, so wait for its request.
+    for (let tick = 0; tick < 100 && !calls.some((url) => url.includes('/relation/7/full.json')); tick++) {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    expect(calls.some((url) => url.includes('/relation/7/full.json'))).toBe(true)
+  })
+
   it('returns nothing for an empty store', async () => {
     const loader = new RouteLoader('https://osm.test', { store: new MemoryStore(300), fetchFn: okFetch })
     expect(await loader.cached(BOX, new AbortController().signal)).toEqual([])

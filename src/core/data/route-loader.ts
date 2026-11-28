@@ -310,7 +310,7 @@ export interface LoadOptions {
 
 /** A saved route from before stations and way ids were kept. It is refreshed once, so both appear. */
 function outdatedRoute(value: unknown): boolean {
-  return !('stops' in (value as object)) || !('ways' in (value as object))
+  return !('stops' in (value as object)) || !('ways' in (value as object)) || !('platforms' in (value as object))
 }
 
 function isRoute(value: unknown): value is RouteSource {
