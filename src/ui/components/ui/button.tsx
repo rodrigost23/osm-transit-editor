@@ -3,21 +3,25 @@ import { Slot } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
+// One primary action per panel; the rest are neutral. Text is 13px, with a focus ring that stays visible over any colour.
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
+  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border text-[13px] leading-5 transition-colors duration-120 ease-out cursor-pointer focus-visible:outline-none focus-visible:shadow-focus disabled:cursor-not-allowed disabled:border-border-subtle disabled:bg-surface-sunken disabled:text-ink-disabled aria-busy:cursor-progress',
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90',
-        outline: 'border border-input bg-background text-foreground shadow-xs hover:bg-muted',
-        ghost: 'text-foreground hover:bg-muted',
+        neutral: 'border-border bg-surface text-ink hover:bg-surface-hover active:bg-surface-pressed',
+        primary:
+          'border-accent bg-accent font-semibold text-on-accent hover:border-accent-hover hover:bg-accent-hover active:border-accent-pressed active:bg-accent-pressed',
+        ghost: 'border-transparent bg-transparent text-ink hover:bg-surface-hover active:bg-surface-pressed',
+        danger: 'border-danger bg-surface text-danger hover:bg-danger-tint',
       },
       size: {
-        default: 'h-9 px-4',
-        sm: 'h-8 px-3 text-xs',
+        sm: 'h-7 px-2',
+        default: 'h-8 px-3',
+        lg: 'h-9 px-4',
       },
     },
-    defaultVariants: { variant: 'default', size: 'default' },
+    defaultVariants: { variant: 'neutral', size: 'default' },
   },
 )
 

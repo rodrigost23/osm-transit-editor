@@ -2,9 +2,9 @@ import type { RouteSource, Stop } from '@/core/data/geojson'
 import { lineColour, lineHeader } from '@/core/data/lines'
 import { directionLabel, displayLineName, displayStopName } from '@/ui/format'
 import { useState } from 'react'
-import { Badge } from '@/ui/components/ui/badge'
 import { Button } from '@/ui/components/ui/button'
-import { Card } from '@/ui/components/ui/card'
+import { Panel } from '@/ui/components/Panel'
+import { LineBadge } from '@/ui/components/LineBadge'
 import { cn } from '@/lib/utils'
 
 interface LinePanelProps {
@@ -20,13 +20,13 @@ interface LinePanelProps {
 /** A key/value table of OSM tags. Long values wrap, so the panel never scrolls sideways. */
 function TagTable({ tags }: { tags: Record<string, string> }) {
   const entries = Object.entries(tags).sort(([a], [b]) => a.localeCompare(b))
-  if (entries.length === 0) return <p className="text-xs text-muted-foreground">No tags.</p>
+  if (entries.length === 0) return <p className="text-xs text-ink-subtle">No tags.</p>
   return (
-    <table className="w-full table-fixed text-xs">
+    <table className="ui-code w-full table-fixed">
       <tbody>
         {entries.map(([key, value]) => (
           <tr key={key} className="align-top">
-            <th className="w-2/5 py-0.5 pr-2 text-left font-medium break-all">{key}</th>
+            <th className="w-2/5 py-0.5 pr-2 text-left font-semibold break-all">{key}</th>
             <td className="py-0.5 break-all">{value}</td>
           </tr>
         ))}
@@ -41,77 +41,76 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
   const header = lineHeader(line)
   const stops = (current.stops ?? []).filter((stop) => stop.name)
   return (
-    <Card aria-label={displayLineName(header)} className="absolute top-4 bottom-4 left-4 z-10 flex w-[min(340px,calc(100%-32px))] flex-col gap-0 overflow-hidden rounded-2xl p-0 shadow-xl">
-      <header className="flex items-center gap-3 border-b border-border p-4">
-        <span
-          className="inline-flex h-7 min-w-7 items-center justify-center rounded-lg px-2 text-sm font-bold text-white"
-          style={{ background: lineColour(header) }}
-        >
-          {header.tags.ref || '?'}
-        </span>
+    <Panel size="lg" aria-label={displayLineName(header)} className="absolute top-3 bottom-3 left-3 z-10 max-w-[calc(100%-24px)]">
+      <header className="flex items-start gap-3 border-b border-border-subtle px-4 py-3">
+        <LineBadge colour={lineColour(header)} reference={header.tags.ref || '?'} className="mt-0.5 min-w-7 text-[13px]" />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-semibold">{displayLineName(header)}</h2>
-          {header.tags.operator && <p className="truncate text-xs text-muted-foreground">{header.tags.operator}</p>}
+          <h2 className="truncate text-[16px] leading-6 font-semibold">{displayLineName(header)}</h2>
+          <p className="ui-code truncate text-ink-subtle">
+            {header.tags.operator ? `${header.tags.operator} · ` : ''}relation {current.id}
+          </p>
         </div>
-        <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={onBack}>
+        <Button variant="ghost" size="sm" onClick={onBack}>
           ← Lines
         </Button>
       </header>
       {variants.length > 1 && (
-        <div className="flex gap-1 border-b border-border p-2" role="group" aria-label="Direction">
-          {variants.map((variant) => (
-            <button
-              key={variant.id}
-              type="button"
-              aria-pressed={variant.id === current.id}
-              onClick={() => onChooseVariant(variant)}
-              className={cn(
-                'flex-1 cursor-pointer truncate rounded-md px-2 py-1.5 text-[13px] font-medium transition-colors',
-                variant.id === current.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted',
-              )}
-            >
-              {directionLabel(variant)}
-            </button>
-          ))}
+        <div className="flex gap-1 border-b border-border-subtle p-2" role="group" aria-label="Direction">
+          {variants.map((variant) => {
+            const active = variant.id === current.id
+            return (
+              <button
+                key={variant.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onChooseVariant(variant)}
+                className={cn(
+                  'h-7 flex-1 cursor-pointer truncate rounded-md border px-2 text-[12px] leading-4 font-medium transition-colors duration-120 ease-out focus-visible:outline-none focus-visible:shadow-focus',
+                  active
+                    ? 'border-border bg-surface font-semibold text-ink'
+                    : 'border-transparent text-ink-muted hover:bg-surface-hover',
+                )}
+              >
+                {directionLabel(variant)}
+              </button>
+            )
+          })}
         </div>
       )}
       <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
-        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Stations in route order</span>
+        <span className="ui-overline">Stations in route order</span>
         <div className="flex items-center gap-2">
           <Button
             variant="ghost"
             size="sm"
-            className="h-6 px-2 text-xs text-muted-foreground"
+            className="h-6 px-2 text-[12px] text-ink-muted"
             aria-expanded={showDetails}
             onClick={() => setShowDetails((open) => !open)}
           >
             Details
           </Button>
-          <Badge variant="outline" className="font-normal">
-            {stops.length}
-          </Badge>
+          <span className="ui-code text-ink-subtle">{stops.length}</span>
         </div>
       </div>
       {showDetails && (
-        <div className="max-h-56 min-w-0 space-y-3 overflow-y-auto border-b border-border px-4 pb-3">
+        <div className="max-h-56 min-w-0 space-y-3 overflow-y-auto border-b border-border-subtle px-4 pb-3">
           {line.master && (
             <section>
-              <h3 className="mb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                Route master (relation {line.master.id})
-              </h3>
+              <h3 className="ui-overline mb-1">Route master (relation {line.master.id})</h3>
               <TagTable tags={line.master.tags} />
             </section>
           )}
           <section>
-            <h3 className="mb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Route (relation {current.id})</h3>
+            <h3 className="ui-overline mb-1">Route (relation {current.id})</h3>
             <TagTable tags={current.tags} />
           </section>
         </div>
       )}
-      {stops.length === 0 && <p className="px-4 pb-4 text-sm text-muted-foreground">No stations loaded for this direction.</p>}
+      {stops.length === 0 && <p className="px-4 pb-4 text-[13px] text-ink-subtle">No stations loaded for this direction.</p>}
       <ol className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {stops.map((stop, index) => {
           const active = stop.key === selectedStopKey
+          const kind = stop.key.startsWith('w') ? 'way' : 'node'
           return (
             <li key={stop.key}>
               <button
@@ -119,17 +118,24 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
                 onClick={() => onChooseStop(stop)}
                 aria-current={active ? 'true' : undefined}
                 className={cn(
-                  'flex w-full cursor-pointer items-center gap-3 rounded-md px-2 py-1 text-left text-[13px] hover:bg-muted',
-                  active && 'bg-muted font-semibold ring-1 ring-ring',
+                  'flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-md border px-2 py-1.5 text-left transition-colors duration-120 ease-out focus-visible:outline-none focus-visible:shadow-focus',
+                  active ? 'border-accent bg-accent-tint' : 'border-transparent hover:bg-surface-hover',
                 )}
               >
-                <span className="w-6 text-right text-xs text-muted-foreground tabular-nums">{index + 1}</span>
-                <span className="flex-1 truncate" title={stop.name}>{displayStopName(stop.name)}</span>
+                <span className="ui-code w-6 text-right text-ink-subtle">{index + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold" title={stop.name}>
+                    {displayStopName(stop.name)}
+                  </span>
+                  <span className="ui-code block truncate text-ink-subtle">
+                    {kind} {stop.key.slice(1)}
+                  </span>
+                </span>
               </button>
             </li>
           )
         })}
       </ol>
-    </Card>
+    </Panel>
   )
 }

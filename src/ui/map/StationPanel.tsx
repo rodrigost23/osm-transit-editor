@@ -1,6 +1,5 @@
 import type { Stop } from '@/core/data/geojson'
-import { Badge } from '@/ui/components/ui/badge'
-import { Card } from '@/ui/components/ui/card'
+import { Panel } from '@/ui/components/Panel'
 import { displayStopName } from '@/ui/format'
 
 interface StationPanelProps {
@@ -15,32 +14,30 @@ export function StationPanel({ stop, position, total, onClose }: StationPanelPro
   const osmId = stop.key.slice(1)
   const kind = stop.key.startsWith('w') ? 'way' : 'node'
   return (
-    <Card aria-label={stop.name} className="absolute top-16 right-4 z-10 w-[min(300px,calc(100%-32px))] gap-0 rounded-2xl p-4 shadow-xl">
-      <div className="flex items-start gap-2">
+    <Panel size="sm" aria-label={stop.name} className="absolute top-3 right-3 z-10 max-w-[calc(100%-24px)]">
+      <div className="flex items-start gap-2 px-4 pt-3 pb-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-base font-semibold leading-snug">{displayStopName(stop.name)}</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Station {position} of {total}
-          </p>
+          <h2 className="text-[16px] leading-6 font-semibold">{displayStopName(stop.name)}</h2>
+          <p className="text-[12px] leading-4 text-ink-subtle">Station {position} of {total}</p>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="-mt-1 -mr-1 cursor-pointer rounded-md px-2 text-lg text-muted-foreground hover:bg-muted"
+          className="-mt-1 -mr-1 h-7 w-7 cursor-pointer rounded-md text-lg leading-none text-ink-muted hover:bg-surface-hover focus-visible:outline-none focus-visible:shadow-focus"
         >
           ×
         </button>
       </div>
-      <div className="mt-4 grid gap-2">
-        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">In this route</span>
-        <div className="flex items-center justify-between rounded-lg border border-border bg-background px-3 py-2 text-sm">
+      <div className="grid gap-2 border-t border-border-subtle px-4 py-3">
+        <span className="ui-overline">In this route</span>
+        <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2">
           <span>Stop</span>
-          <Badge variant="outline" className="font-normal tabular-nums">
+          <span className="ui-code text-ink-subtle">
             {kind} {osmId}
-          </Badge>
+          </span>
         </div>
       </div>
-    </Card>
+    </Panel>
   )
 }

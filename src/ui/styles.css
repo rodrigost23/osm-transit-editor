@@ -1,73 +1,68 @@
 @import "tailwindcss";
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-accent: var(--accent);
-  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+/* Design tokens. Colour belongs to transit lines; the interface is neutral with one accent. One light theme. */
+@theme {
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --color-surface: #ffffff;
+  --color-surface-sunken: #f4f5f7;
+  --color-surface-hover: #eef0f3;
+  --color-surface-pressed: #e6e9ed;
+  --color-surface-inverse: #1b2430;
+  --color-border-subtle: #e6e9ed;
+  --color-border: #d9dde3;
+  --color-border-control: #7a8494;
+  --color-ink: #1b2430;
+  --color-ink-muted: #3f4a58;
+  --color-ink-subtle: #5b6572;
+  --color-ink-disabled: #8a93a0;
+  --color-ink-inverse: #ffffff;
+  --color-accent: #2457d6;
+  --color-accent-hover: #1a3fa0;
+  --color-accent-pressed: #142f7a;
+  --color-accent-tint: #eef3fd;
+  --color-accent-edge: #9db4ee;
+  --color-on-accent: #ffffff;
+  --color-focus: #2457d6;
+  --color-success: #17693f;
+  --color-success-tint: #e4f4ea;
+  --color-warning: #8a5a00;
+  --color-warning-tint: #fff4d6;
+  --color-danger: #b3261e;
+  --color-danger-tint: #fde9e7;
+  --color-map-land: #e8ebef;
+  --color-map-park: #d9e5d6;
+  --color-map-water: #cfe3f2;
+  --color-map-label: #3f4a58;
+  --color-map-label-halo: #ffffffd9;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-full: 999px;
+
+  --shadow-control: 0 1px 2px rgb(27 36 48 / 16%);
+  --shadow-panel: 0 1px 2px rgb(27 36 48 / 8%), 0 4px 16px rgb(27 36 48 / 12%);
+  --shadow-popover: 0 2px 4px rgb(27 36 48 / 10%), 0 8px 24px rgb(27 36 48 / 18%);
+  --shadow-focus: 0 0 0 2px #ffffff, 0 0 0 4px #2457d6;
+
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-body: 13px;
+  --text-body--line-height: 20px;
+  --text-title-md: 14px;
+  --text-title-md--line-height: 20px;
+  --text-title-lg: 16px;
+  --text-title-lg--line-height: 24px;
 }
 
 :root {
+  color-scheme: light;
+  /* shadcn-style aliases kept for the primitives that read them. */
   --background: #ffffff;
-  --foreground: #1d1d1f;
-  --card: #ffffff;
-  --card-foreground: #1d1d1f;
-  --primary: #1d1d1f;
-  --primary-foreground: #ffffff;
-  --muted: #f2f2f4;
-  --muted-foreground: #5c5c63;
-  --border: #e3e3e7;
-  --input: #c7c7cc;
-  --ring: #e07400;
-  --accent: #e07400;
-  --panel-bg: var(--card);
-  --panel-fg: var(--card-foreground);
-  --panel-muted: var(--muted-foreground);
-  --panel-border: var(--border);
-  --panel-shadow: 0 8px 24px rgb(0 0 0 / 12%);
-  --field-bg: var(--background);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --background: #151518;
-    --foreground: #f2f2f4;
-    --card: #1e1e21;
-    --card-foreground: #f2f2f4;
-    --primary: #f2f2f4;
-    --primary-foreground: #151518;
-    --muted: #2a2a2f;
-    --muted-foreground: #a9a9b0;
-    --border: #3a3a41;
-    --input: #4a4a52;
-    --ring: #ff9f3a;
-    --accent: #ff9f3a;
-    --panel-shadow: 0 8px 24px rgb(0 0 0 / 55%);
-  }
-}
-
-:root[data-theme="dark"] {
-  --background: #151518;
-  --foreground: #f2f2f4;
-  --card: #1e1e21;
-  --card-foreground: #f2f2f4;
-  --primary: #f2f2f4;
-  --primary-foreground: #151518;
-  --muted: #2a2a2f;
-  --muted-foreground: #a9a9b0;
-  --border: #3a3a41;
-  --input: #4a4a52;
-  --ring: #ff9f3a;
-  --accent: #ff9f3a;
+  --foreground: #1b2430;
 }
 
 html,
@@ -79,8 +74,16 @@ body,
 
 body {
   font-family: var(--font-sans);
-  background: var(--background);
-  color: var(--foreground);
+  font-size: 13px;
+  line-height: 20px;
+  background: var(--color-map-land);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input {
+  font: inherit;
 }
 
 .map {
@@ -88,248 +91,105 @@ body {
   inset: 0;
 }
 
-.start-panel {
-  position: absolute;
-  top: 16px;
-  left: 16px;
-  z-index: 1;
-  width: min(320px, calc(100vw - 32px));
-  box-sizing: border-box;
-  padding: 14px 16px;
-  color: var(--panel-fg);
-  background: var(--panel-bg);
-  border-radius: 8px;
-  box-shadow: 0 2px 10px var(--panel-shadow);
-}
-
-.start-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.app-name {
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.read-only {
+/* Overline: group titles inside a panel. */
+.ui-overline {
   font-size: 12px;
-  color: var(--panel-muted);
-}
-
-.start-form {
-  display: grid;
-  gap: 6px;
-}
-
-.start-form label {
-  font-size: 12px;
+  line-height: 16px;
   font-weight: 600;
-  color: var(--panel-muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-ink-subtle);
 }
 
-.start-form input {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 8px 10px;
-  font: inherit;
-  color: var(--panel-fg);
-  background: var(--field-bg);
-  border: 1px solid var(--panel-border);
-  border-radius: 6px;
-}
-
-.start-note {
-  margin: 10px 0 0;
+/* OSM data: ids, tags and roles. */
+.ui-code {
+  font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--panel-muted);
+  line-height: 16px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
+/* Floating messages over the map (loading, zoom hint, errors). */
 .zoom-hint {
   position: absolute;
   left: 50%;
-  bottom: 16px;
+  bottom: 12px;
   transform: translateX(-50%);
   margin: 0;
   padding: 6px 12px;
-  border-radius: 6px;
-  background: var(--panel-bg);
-  color: var(--panel-muted);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink-muted);
   font-size: 13px;
-  box-shadow: var(--panel-shadow);
+  box-shadow: var(--shadow-panel);
   pointer-events: none;
+  z-index: 10;
 }
 
 .map-notice {
   position: absolute;
   left: 50%;
-  bottom: 16px;
+  bottom: 12px;
   transform: translateX(-50%);
+  z-index: 10;
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: calc(100% - 32px);
+  max-width: calc(100% - 24px);
   padding: 6px 8px 6px 12px;
-  border-radius: 6px;
-  background: var(--panel-bg);
-  color: var(--panel-fg);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
   font-size: 13px;
-  box-shadow: var(--panel-shadow);
+  box-shadow: var(--shadow-panel);
 }
 
 .map-notice button {
-  padding: 4px 10px;
-  border: 1px solid var(--panel-border);
-  border-radius: 4px;
-  background: var(--field-bg);
-  color: inherit;
-  font: inherit;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
   cursor: pointer;
 }
 
-.line-card {
-  position: absolute;
-  left: 16px;
-  bottom: 16px;
-  z-index: 1;
-  width: min(320px, calc(100% - 32px));
-  max-height: 50%;
-  overflow: auto;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: var(--panel-bg);
-  color: var(--panel-fg);
-  box-shadow: var(--panel-shadow);
-  font-size: 14px;
+.map-notice button:hover {
+  background: var(--color-surface-hover);
 }
 
-.line-card header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.line-badge {
-  min-width: 28px;
-  padding: 2px 6px;
-  border-radius: 6px;
-  color: #fff;
-  font-weight: 600;
-  text-align: center;
-}
-
-.line-card-close {
-  margin-left: auto;
-  border: 0;
-  background: none;
-  color: inherit;
-  font-size: 20px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.line-card-meta {
-  margin: 4px 0 0;
-  color: var(--panel-muted);
-  font-size: 12px;
-}
-
-.line-card ul {
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.line-results {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 4px;
-  max-height: 40vh;
-  overflow-y: auto;
-}
-
-.line-results button {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  color: var(--panel-fg);
-  background: var(--field-bg);
-  border: 1px solid var(--panel-border);
-  border-radius: 6px;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.line-card li {
-  padding: 4px 0;
-  border-top: 1px solid var(--panel-border);
-  color: var(--panel-muted);
-}
-
-.map-reload {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  padding: 6px 10px;
-  color: var(--panel-fg);
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
-  border-radius: 6px;
-  box-shadow: 0 2px 10px var(--panel-shadow);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.start-label {
-  font-size: 13px;
-  color: var(--panel-muted);
-}
-
-.line-mode {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--panel-muted);
-}
-
-/* MapLibre's own controls (zoom, compass) use the same card look as the panels. */
+/* MapLibre's own controls (zoom, compass, locate) use the map control look: 36px, radius-lg, shadow-control. */
 .maplibregl-ctrl-group {
   overflow: hidden;
-  border: 1px solid var(--border) !important;
-  border-radius: 10px !important;
-  background: var(--card) !important;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 10%) !important;
+  border: 1px solid var(--color-border) !important;
+  border-radius: var(--radius-lg) !important;
+  background: var(--color-surface) !important;
+  box-shadow: var(--shadow-control) !important;
 }
 
 .maplibregl-ctrl-group button {
-  width: 34px !important;
-  height: 34px !important;
-  border-bottom: 1px solid var(--border) !important;
+  width: 36px !important;
+  height: 36px !important;
+  border-bottom: 1px solid var(--color-border) !important;
 }
 
 .maplibregl-ctrl-group button:last-child {
   border-bottom: 0 !important;
 }
 
-.maplibregl-ctrl-group button .maplibregl-ctrl-icon {
-  background-size: 16px !important;
-  filter: var(--icon-filter, none);
+.maplibregl-ctrl-group button:hover {
+  background: var(--color-surface-hover) !important;
 }
 
-:root[data-theme="dark"] .maplibregl-ctrl-group button .maplibregl-ctrl-icon,
-:root:not([data-theme="light"]) .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
-  filter: invert(0.9);
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  background-size: 16px !important;
 }
 
 .maplibregl-ctrl-attrib {
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  color: var(--color-ink-muted);
 }
 
 /* Locate-me button, in the navigation control's group. */
@@ -337,13 +197,18 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 29px;
-  height: 29px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: 0;
   background: none;
-  color: inherit;
+  color: var(--color-ink);
   cursor: pointer;
+}
+
+.locate-button:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
 }
 
 .locate-button:disabled {
@@ -357,6 +222,6 @@ body {
   height: 14px;
   border: 2px solid #ffffff;
   border-radius: 50%;
-  background: #1d6fd8;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+  background: var(--color-accent);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 25%);
 }

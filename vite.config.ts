@@ -37,7 +37,8 @@ function contentSecurityPolicy(endpoints: Record<EndpointKey, string>, overpassU
   const policy = [
     "default-src 'self'",
     "script-src 'self'",
-    "style-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' data: blob:",
     "worker-src 'self' blob:",
     `connect-src ${[...connectSrc].join(' ')}`,

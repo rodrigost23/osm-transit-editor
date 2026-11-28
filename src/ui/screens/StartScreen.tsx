@@ -9,6 +9,9 @@ import { MapView, type MapTarget } from '@/ui/map/MapView'
 import { LinePanel } from '@/ui/map/LinePanel'
 import { displayLineName } from '@/ui/format'
 import { StationPanel } from '@/ui/map/StationPanel'
+import { Panel } from '@/ui/components/Panel'
+import { LineBadge } from '@/ui/components/LineBadge'
+import { Button } from '@/ui/components/ui/button'
 
 // A floating panel over the full-screen map. Place search goes to Nominatim on Enter and lists the matches.
 // The list shows the lines on screen, from the routes already loaded, so it needs no request.
@@ -139,120 +142,119 @@ export function StartScreen() {
           }}
         />
       ) : (
-      <div className="absolute top-4 left-4 z-10 w-[min(400px,calc(100vw-32px))] rounded-[10px] border border-[#D9DDE3] bg-[#FFFFFF] text-[#1B2430] shadow-[0_4px_16px_rgba(27,36,48,0.12)]">
-        <form onSubmit={search}>
-          <label htmlFor="place-search" className="sr-only">
-            Go to a place
-          </label>
-          <div ref={searchRef} className="flex items-center gap-2 px-3 py-2.5">
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="flex-none">
-              <circle cx="7" cy="7" r="4.5" fill="none" stroke="#5B6572" strokeWidth="1.6" />
-              <path d="M10.5 10.5 L14 14" stroke="#5B6572" strokeWidth="1.6" strokeLinecap="round" />
-            </svg>
-            <div className="relative min-w-0 flex-1">
-              <input
-                id="place-search"
-                type="search"
-                role="combobox"
-                autoComplete="off"
-                aria-expanded={listOpen}
-                aria-controls="place-results"
-                aria-activedescendant={listOpen && activeIndex >= 0 ? `place-result-${activeIndex}` : undefined}
-                placeholder="e.g. Rio de Janeiro"
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value)
-                  setResultsOpen(false)
-                }}
-                onKeyDown={onSearchKey}
-                className="h-[30px] w-full border-0 bg-transparent p-0 text-sm text-[#1B2430] placeholder:text-[#5B6572] outline-none focus-visible:outline-2 focus-visible:outline-[#2457D6]"
-              />
-              {listOpen && (
-                <ul
-                  id="place-results"
-                  role="listbox"
-                  aria-label="Place results"
-                  className="absolute top-full right-0 left-0 z-20 mt-2 grid max-h-[40vh] gap-0.5 overflow-y-auto rounded-md border border-[#D9DDE3] bg-[#FFFFFF] p-1 shadow-[0_4px_16px_rgba(27,36,48,0.12)]"
-                >
-                  {results.length === 0 && <li className="px-2 py-1.5 text-[13px] text-[#5B6572]">No results</li>}
-                  {results.map((place, index) => (
-                    <li
-                      key={`${place.lat},${place.lon}`}
-                      id={`place-result-${index}`}
-                      role="option"
-                      aria-selected={index === activeIndex}
-                      onMouseEnter={() => setActiveIndex(index)}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => choosePlace(place)}
-                      className={cn(
-                        'cursor-pointer rounded px-2 py-1.5 text-[13px] leading-snug text-[#1B2430]',
-                        index === activeIndex && 'bg-[#F3F6FD]',
-                      )}
-                    >
-                      {place.name}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
-        </form>
-        <div className="flex items-center justify-between border-t border-[#EEF0F3] px-3.5 pt-2.5 pb-2">
-          <span className="text-[11px] font-semibold tracking-wider text-[#5B6572] uppercase">Lines on screen</span>
-          <button
-            type="button"
-            onClick={() => reloadRef.current()}
-            className="h-7 rounded px-2 text-xs text-[#5B6572] hover:bg-[#F3F6FD] focus-visible:outline-2 focus-visible:outline-[#2457D6]"
-          >
-            ↻ Reload
-          </button>
-        </div>
-        {lines.length === 0 && (
-          <p className="border-t border-[#EEF0F3] px-3.5 py-2.5 text-[13px] text-[#5B6572]">
-            No lines on screen. Zoom in or pan to load some.
-          </p>
-        )}
-        {lines.length > 0 && (
-          <ul className="max-h-[40vh] min-w-0 overflow-x-hidden overflow-y-auto">
-            {lines.map((group) => (
-              <li key={group[0].id} className="min-w-0 border-t border-[#EEF0F3]">
-                <button
-                  type="button"
-                  onClick={() => chooseLine(group)}
-                  onMouseEnter={() => setHoveredLine(lineKey(group[0]))}
-                  onMouseLeave={() => setHoveredLine(null)}
-                  onFocus={() => setHoveredLine(lineKey(group[0]))}
-                  onBlur={() => setHoveredLine(null)}
-                  title={displayLineName(group[0])}
-                  className={cn(
-                    'flex w-full min-w-0 cursor-pointer items-center gap-2.5 overflow-hidden bg-[#FFFFFF] px-3.5 py-2.5 text-left hover:bg-[#F3F6FD] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2457D6]',
-                    hoveredLine === lineKey(group[0]) && 'bg-[#F3F6FD]',
-                  )}
-                >
-                  <span
-                    className="inline-flex min-w-5 flex-none justify-center rounded px-1.5 py-0.5 text-[11px] font-bold text-[#1B2430]"
-                    style={{ background: lineColour(group[0]) }}
+        <div className="absolute top-3 left-3 z-10 flex w-[360px] max-w-[calc(100%-24px)] flex-col gap-3">
+          <div className="relative" ref={searchRef}>
+            <form onSubmit={search}>
+              <label htmlFor="place-search" className="sr-only">
+                Go to a place
+              </label>
+              <div className="flex h-9 items-center gap-2 rounded-lg border border-border-control bg-surface px-3 shadow-panel focus-within:border-accent focus-within:shadow-focus">
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="flex-none text-ink-subtle">
+                  <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                  <path d="M10.5 10.5 L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                </svg>
+                <input
+                  id="place-search"
+                  type="search"
+                  role="combobox"
+                  autoComplete="off"
+                  aria-expanded={listOpen}
+                  aria-controls="place-results"
+                  aria-activedescendant={listOpen && activeIndex >= 0 ? `place-result-${activeIndex}` : undefined}
+                  placeholder="e.g. Rio de Janeiro"
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value)
+                    setResultsOpen(false)
+                  }}
+                  onKeyDown={onSearchKey}
+                  className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-ink placeholder:text-ink-subtle outline-none"
+                />
+              </div>
+            </form>
+            {listOpen && (
+              <ul
+                id="place-results"
+                role="listbox"
+                aria-label="Place results"
+                className="absolute top-full right-0 left-0 z-20 mt-1 max-h-[40vh] overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-popover"
+              >
+                {results.length === 0 && <li className="px-2 py-2 text-caption text-ink-subtle">No results for &quot;{query.trim()}&quot;</li>}
+                {results.map((place, index) => (
+                  <li
+                    key={`${place.lat},${place.lon}`}
+                    id={`place-result-${index}`}
+                    role="option"
+                    aria-selected={index === activeIndex}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => choosePlace(place)}
+                    className={cn(
+                      'min-h-10 cursor-pointer rounded-md border px-2 py-2 text-[13px] leading-5 font-semibold',
+                      index === activeIndex ? 'border-accent bg-accent-tint' : 'border-transparent',
+                    )}
                   >
-                    {group[0].tags.ref || '?'}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-semibold">{displayLineName(group[0])}</span>
-                    <span className="block truncate text-xs text-[#5B6572]">{modeLabel(group[0])}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {status && (
-          <p role="status" className="border-t border-[#EEF0F3] px-3.5 py-2 text-xs text-[#5B6572]">
-            {status}
-          </p>
-        )}
-        <p className="rounded-b-[10px] border-t border-[#E6E9ED] bg-[#F9FAFB] px-3.5 py-2 text-[11px] text-[#5B6572]">
-          Place search by Nominatim. Map data © OpenStreetMap contributors.
-        </p>
-      </div>
+                    {place.name}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <Panel size="md">
+            <div className="flex items-center justify-between gap-2 border-b border-border-subtle px-4 pt-3 pb-2.5">
+              <div className="min-w-0">
+                <h2 className="text-[14px] leading-5 font-semibold">Lines on screen</h2>
+                <p className="text-caption text-ink-subtle">{lines.length} lines</p>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => reloadRef.current()}>
+                ↻ Reload
+              </Button>
+            </div>
+            {lines.length === 0 && (
+              <p className="border-b border-border-subtle px-4 py-3 text-[13px] text-ink-subtle">
+                No lines on screen. Zoom in or pan to load some.
+              </p>
+            )}
+            {lines.length > 0 && (
+              <ul className="max-h-[40vh] min-w-0 overflow-x-hidden overflow-y-auto">
+                {lines.map((group) => {
+                  const hovered = hoveredLine === lineKey(group[0])
+                  return (
+                    <li key={group[0].id} className="min-w-0 border-b border-border-subtle last:border-b-0">
+                      <button
+                        type="button"
+                        onClick={() => chooseLine(group)}
+                        onMouseEnter={() => setHoveredLine(lineKey(group[0]))}
+                        onMouseLeave={() => setHoveredLine(null)}
+                        onFocus={() => setHoveredLine(lineKey(group[0]))}
+                        onBlur={() => setHoveredLine(null)}
+                        title={displayLineName(group[0])}
+                        className={cn(
+                          'flex min-h-14 w-full min-w-0 cursor-pointer items-center gap-3 overflow-hidden px-4 py-2 text-left transition-colors duration-120 ease-out focus-visible:outline-none focus-visible:-outline-offset-2 focus-visible:shadow-focus',
+                          hovered ? 'bg-surface-hover' : 'bg-surface',
+                        )}
+                      >
+                        <LineBadge colour={lineColour(group[0])} reference={group[0].tags.ref || '?'} className="min-w-7" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13px] leading-5 font-semibold">{displayLineName(group[0])}</span>
+                          <span className="block truncate text-caption leading-4 text-ink-subtle">{modeLabel(group[0])}</span>
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            {status && (
+              <p role="status" className="border-t border-border-subtle px-4 py-2 text-caption text-ink-subtle">
+                {status}
+              </p>
+            )}
+            <p className="rounded-b-xl border-t border-border-subtle bg-surface-sunken px-4 py-2 text-caption text-ink-subtle">
+              Place search by Nominatim. Map data © OpenStreetMap contributors.
+            </p>
+          </Panel>
+        </div>
       )}
       {selectedRoute && selectedStop && stationIndex >= 0 && (
         <StationPanel
