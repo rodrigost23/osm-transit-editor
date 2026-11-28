@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { badgesToGeoJSON, contrastText, linesToGeoJSON, modeLabel, sharedStationsToGeoJSON, stopsToGeoJSON, type RouteSource } from '@/core/data/geojson'
+import {
+  badgesToGeoJSON,
+  contrastText,
+  linesToGeoJSON,
+  modeLabel,
+  platformsOfStop,
+  platformsToGeoJSON,
+  sharedStationsToGeoJSON,
+  stopsToGeoJSON,
+  type RouteSource,
+} from '@/core/data/geojson'
 import { parseOsmJson } from '@/core/data/osm-json'
 import { relationRoute } from '@/core/data/route-loader'
 
 const stop = { key: 'n1', name: 'Carioca', lat: -22.9, lon: -43.18 }
 
 describe('relationRoute stops', () => {
-  it('keeps stop nodes only, not platforms, entrances or other members', () => {
+  it('keeps stop nodes and platforms, not entrances or other members', () => {
     const data = parseOsmJson(
       JSON.stringify({
         elements: [
@@ -37,8 +47,88 @@ describe('relationRoute stops', () => {
       }),
     )
     const route = relationRoute(data, 7)
-    expect(route.stops).toEqual([stop, { key: 'n2', name: 'Carioca', lat: -22.91, lon: -43.19 }])
+    expect(route.stops).toEqual([
+      { ...stop, role: 'stop' },
+      { key: 'n2', name: 'Carioca', lat: -22.91, lon: -43.19, role: 'stop_exit_only' },
+    ])
     expect(route.lines).toEqual([[[-43.1, -22.8], [-43.3, -22.8]]])
+    expect(route.platforms).toHaveLength(1)
+    expect(route.platforms?.[0]).toMatchObject({ key: 'w10', name: 'Plat', ref: '', outline: [[-43.1, -22.8], [-43.3, -22.8]] })
+    expect(route.platforms?.[0].lat).toBeCloseTo(-22.8)
+    expect(route.platforms?.[0].lon).toBeCloseTo(-43.2)
+  })
+
+  it('keeps platform nodes with their name and ref, and skips platform members without geometry', () => {
+    const data = parseOsmJson(
+      JSON.stringify({
+        elements: [
+          { type: 'node', id: 1, lat: -22.9, lon: -43.18, tags: { public_transport: 'platform', name: 'Uruguai', ref: '2' } },
+          { type: 'node', id: 2, lat: NaN, lon: 0 },
+          { type: 'node', id: 3, lat: -22.9, lon: -43.18 },
+          { type: 'way', id: 10, nodes: [3], tags: { railway: 'platform' } },
+          { type: 'way', id: 11, nodes: [1, 99], tags: { railway: 'platform' } },
+          { type: 'way', id: 12, nodes: [1], tags: { railway: 'platform' } },
+          { type: 'way', id: 13, nodes: [88], tags: { railway: 'platform' } },
+          {
+            type: 'relation',
+            id: 7,
+            tags: { route: 'subway' },
+            members: [
+              { type: 'node', ref: 1, role: 'platform' },
+              { type: 'node', ref: 2, role: 'platform' },
+              { type: 'node', ref: 77, role: 'platform' },
+              { type: 'way', ref: 10, role: 'platform_entry_only' },
+              { type: 'way', ref: 11, role: 'platform_exit_only' },
+              { type: 'way', ref: 12, role: 'platform' },
+              { type: 'way', ref: 99, role: 'platform' },
+              { type: 'way', ref: 13, role: 'platform' },
+            ],
+          },
+        ],
+      }),
+    )
+    const route = relationRoute(data, 7)
+    // Node 1 is kept as a node. Ways with one node or with a missing node have no outline to draw.
+    expect(route.platforms).toEqual([
+      { key: 'n1', name: 'Uruguai', ref: '2', lat: -22.9, lon: -43.18 },
+      { key: 'w10', name: '', ref: '', lat: -22.9, lon: -43.18, outline: undefined },
+      { key: 'w11', name: '', ref: '', lat: -22.9, lon: -43.18, outline: undefined },
+      { key: 'w12', name: '', ref: '', lat: -22.9, lon: -43.18, outline: undefined },
+    ])
+  })
+})
+
+describe('platformsToGeoJSON and platformsOfStop', () => {
+  const outline: [number, number][] = [[-43.2, -22.9], [-43.21, -22.91]]
+  const platform = { key: 'w5', name: 'Carioca', ref: '', lat: -22.905, lon: -43.205, outline }
+  const route = (id: number, colour: string, platforms?: RouteSource['platforms']): RouteSource => ({
+    id,
+    tags: { colour },
+    lines: [],
+    platforms,
+  })
+
+  it('draws each platform outline once, in the colour of the lowest route id, and skips platform nodes', () => {
+    const collection = platformsToGeoJSON([
+      route(9, '#00aa00', [platform]),
+      route(3, '#ff0000', [platform, { key: 'n1', name: '', ref: '', lat: 0, lon: 0 }]),
+      route(4, '#0000ff'),
+    ])
+    expect(collection).toEqual({
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: outline }, properties: { colour: '#ff0000' } }],
+    })
+  })
+
+  it('finds the platforms of a station by name, or by standing close to an unnamed stop', () => {
+    const near = { key: 'w6', name: '', ref: '', lat: -22.9051, lon: -43.2051, outline }
+    const far = { key: 'w7', name: '', ref: '', lat: -22.95, lon: -43.3, outline }
+    const other = { key: 'w8', name: 'Uruguai', ref: '', lat: -22.9051, lon: -43.2051, outline }
+    const withPlatforms = route(1, '#ff0000', [platform, near, far, other])
+    const stationStop = { key: 'n9', name: 'Carioca - Sentido Uruguai', lat: -22.9051, lon: -43.2051 }
+    expect(platformsOfStop(withPlatforms, stationStop).map((item) => item.key)).toEqual(['w5', 'w6'])
+    expect(platformsOfStop(withPlatforms, { ...stationStop, name: '' }).map((item) => item.key)).toEqual(['w6'])
+    expect(platformsOfStop(route(2, '#ff0000'), stop)).toEqual([])
   })
 })
 

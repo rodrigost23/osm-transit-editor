@@ -8,6 +8,20 @@ export interface Stop {
   name: string
   lat: number
   lon: number
+  /** The OSM member role of the stop node, such as stop or stop_entry_only. Missing in older data. */
+  role?: string
+}
+
+/** A platform of a route: a way or node with the platform role, with its outline when it is a way. */
+export interface Platform {
+  /** "w" + way id, or "n" + node id. */
+  key: string
+  name: string
+  ref: string
+  lat: number
+  lon: number
+  /** The outline of a platform way as [lon, lat] pairs. Missing for a platform node. */
+  outline?: [number, number][]
 }
 
 /** The OSM route_master relation a route belongs to: its id and all its tags. */
@@ -25,6 +39,8 @@ export interface RouteSource {
   ways?: number[]
   /** Stations listed in the relation. Missing in data saved by older versions. */
   stops?: Stop[]
+  /** Platforms listed in the relation. Missing in data saved by older versions. */
+  platforms?: Platform[]
   /** The route_master the route is a member of. Null when it has none (an orphan route). Missing when not checked. */
   master?: RouteMaster | null
 }
@@ -686,4 +702,55 @@ export function routesToGeoJSON(routes: readonly RouteSource[]): RouteCollection
       ]
     }),
   }
+}
+
+export interface LineFeature {
+  type: 'Feature'
+  geometry: { type: 'LineString'; coordinates: [number, number][] }
+  properties: { colour: string }
+}
+
+export interface LineFeatureCollection {
+  type: 'FeatureCollection'
+  features: LineFeature[]
+}
+
+/** An unnamed platform within this many metres of a stop belongs to the stop's station. */
+const PLATFORM_NEAR_METRES = 150
+
+/** Metres between two [lon, lat] points, on a flat approximation that is good at station scale. */
+function metresBetween(a: [number, number], b: [number, number]): number {
+  const dy = (b[1] - a[1]) * 110_574
+  const dx = (b[0] - a[0]) * 111_320 * Math.cos((a[1] * Math.PI) / 180)
+  return Math.hypot(dx, dy)
+}
+
+/**
+ * The platforms of a route that belong to a stop's station: those with the station's name, or
+ * those standing close to the stop when they have no name of their own.
+ */
+export function platformsOfStop(route: RouteSource, stop: Stop): Platform[] {
+  const station = stop.name ? stationName(stop.name) : ''
+  return (route.platforms ?? []).filter((platform) => {
+    if (platform.name) return station !== '' && stationName(platform.name) === station
+    return metresBetween([platform.lon, platform.lat], [stop.lon, stop.lat]) <= PLATFORM_NEAR_METRES
+  })
+}
+
+/**
+ * One line per platform outline, in the colour of the first route (by id) that lists it. A platform
+ * shared by several routes is drawn once. Platform nodes have no outline and are not drawn.
+ */
+export function platformsToGeoJSON(routes: readonly RouteSource[]): LineFeatureCollection {
+  const seen = new Set<string>()
+  const features: LineFeature[] = []
+  for (const route of [...routes].sort((a, b) => a.id - b.id)) {
+    const { colour } = resolveColour(route.tags.colour)
+    for (const platform of route.platforms ?? []) {
+      if (!platform.outline || seen.has(platform.key)) continue
+      seen.add(platform.key)
+      features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: platform.outline }, properties: { colour } })
+    }
+  }
+  return { type: 'FeatureCollection', features }
 }

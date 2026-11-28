@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { config } from '@/core/config'
-import { modeLabel, type RouteSource, type Stop } from '@/core/data/geojson'
+import { modeLabel, platformsOfStop, type RouteSource, type Stop } from '@/core/data/geojson'
 import { groupLines, lineColour, lineHeader, lineKey, lineVariants, routeCentre } from '@/core/data/lines'
 import { searchPlaces, type Place } from '@/core/data/nominatim'
 import { describeError } from '@/core/data/route-loader'
@@ -263,6 +263,7 @@ export function StartScreen() {
       {selectedRoute && selectedStop && stationIndex >= 0 && (
         <StationPanel
           stop={selectedStop}
+          platforms={platformsOfStop(selectedRoute, selectedStop)}
           position={stationIndex + 1}
           total={stationList.length}
           onClose={() => setSelectedStop(null)}

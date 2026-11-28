@@ -6,6 +6,7 @@ import { config } from '@/core/config'
 import {
   badgesToGeoJSON,
   linesToGeoJSON,
+  platformsToGeoJSON,
   RouteChangeTracker,
   sharedStationsToGeoJSON,
   stopsToGeoJSON,
@@ -62,6 +63,9 @@ const STOP_SOURCE_ID = 'transit-stops'
 const STOP_LAYER_ID = 'transit-stops-circle'
 const STOP_ALL_LAYER_ID = 'transit-stops-all-circle'
 const STOP_LABEL_ID = 'transit-stops-name'
+// Platform outlines, drawn as dashed lines beside the track from the zoom where stops are drawn.
+const PLATFORM_SOURCE_ID = 'transit-platforms'
+const PLATFORM_LAYER_ID = 'transit-platforms-line'
 // Layers a pointer can hover: the lines, their badges and the stations.
 const HOVER_LAYERS = [LAYER_ID, OVERVIEW_LAYER_ID, BADGE_LAYER_ID, STOP_LAYER_ID, STOP_ALL_LAYER_ID]
 // Stations served by two lines are drawn as a pill over their dot, with the colour of each line.
@@ -210,6 +214,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
       if (!source) return
       const badges = map.getSource<maplibregl.GeoJSONSource>(BADGE_SOURCE_ID)
       const stops = map.getSource<maplibregl.GeoJSONSource>(STOP_SOURCE_ID)
+      const platforms = map.getSource<maplibregl.GeoJSONSource>(PLATFORM_SOURCE_ID)
       const pills = map.getSource<maplibregl.GeoJSONSource>(PILL_SOURCE_ID)
       const overview = map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID)
       // Lines, badges and stations come from the same routes, so they are set together.
@@ -219,6 +224,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
         badges?.setData(badgesToGeoJSON(routes))
         shownRoutes = routes
         stops?.setData(stopsToGeoJSON(routes, map.getZoom()))
+        platforms?.setData(platformsToGeoJSON(routes))
         const shared = sharedStationsToGeoJSON(routes, map.getZoom())
         for (const station of shared.features) ensurePillImage(map, station.properties.colourA, station.properties.colourB)
         pills?.setData(shared)
@@ -340,6 +346,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
       map.setPaintProperty(BADGE_TEXT_ID, 'text-opacity', lineOpacity)
       map.setPaintProperty(BADGE_MODE_ID, 'text-opacity', lineOpacity)
       map.setPaintProperty(PILL_LAYER_ID, 'icon-opacity', stationOpacity)
+      map.setPaintProperty(PLATFORM_LAYER_ID, 'line-opacity', stationOpacity)
       map.setPaintProperty(STOP_LAYER_ID, 'circle-opacity', stationOpacity)
       map.setPaintProperty(STOP_LAYER_ID, 'circle-stroke-opacity', stationOpacity)
       map.setPaintProperty(STOP_LAYER_ID, 'circle-radius', emphasize(STOP_RADIUS_ZOOMED, 2, stationMatch))
@@ -352,6 +359,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
     // Stations move with their lanes below zoom 14, so they are placed again at each zoom.
     map.on('zoomend', () => {
       map.getSource<maplibregl.GeoJSONSource>(STOP_SOURCE_ID)?.setData(stopsToGeoJSON(shownRoutes, map.getZoom()))
+      map.getSource<maplibregl.GeoJSONSource>(PLATFORM_SOURCE_ID)?.setData(platformsToGeoJSON(shownRoutes))
       if (shownRoutes.length > 0) map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID)?.setData(withCasing(linesToGeoJSON(shownRoutes, map.getZoom())))
       const shared = sharedStationsToGeoJSON(shownRoutes, map.getZoom())
       for (const station of shared.features) ensurePillImage(map, station.properties.colourA, station.properties.colourB)
@@ -382,6 +390,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
       })
       map.addSource(BADGE_SOURCE_ID, { type: 'geojson', data: emptyPoints })
       map.addSource(STOP_SOURCE_ID, { type: 'geojson', data: emptyPoints })
+      map.addSource(PLATFORM_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
       map.addSource(PILL_SOURCE_ID, { type: 'geojson', data: emptyPoints })
       // A casing under each route, a darker shade of the line, keeps it readable over the basemap.
       map.addLayer({
@@ -399,6 +408,15 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
         minzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': ['get', 'colour'], 'line-width': 4 },
+      })
+      // Platforms run beside the track from STOP_MIN_ZOOM on, under the stations.
+      map.addLayer({
+        id: PLATFORM_LAYER_ID,
+        type: 'line',
+        source: PLATFORM_SOURCE_ID,
+        minzoom: STOP_MIN_ZOOM,
+        layout: { 'line-cap': 'butt', 'line-join': 'round' },
+        paint: { 'line-color': ['get', 'colour'], 'line-width': 5, 'line-dasharray': [2, 1.5] },
       })
       // Stations sit under the badges. Zoomed out, one dot per station; from STOP_MIN_ZOOM on, one dot
       // per stop, so a station served by parallel tracks shows a dot on each.

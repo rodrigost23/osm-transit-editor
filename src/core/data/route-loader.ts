@@ -1,4 +1,4 @@
-import { type RouteMaster, type RouteSource, type Stop } from './geojson'
+import { type Platform, type RouteMaster, type RouteSource, type Stop } from './geojson'
 import { parseOsmJson, type OsmData, type OsmWay } from './osm-json'
 import { areaOf, cellOf, intersects, segmentIndex, tilesIn, type Cell, type Segment } from './coverage'
 import { type Entry, type Store, MemoryStore } from './store'
@@ -157,8 +157,38 @@ function isTrack(way: OsmWay): boolean {
   return railway !== 'platform' && publicTransport !== 'platform' && highway !== 'platform' && area !== 'yes'
 }
 
-/** Member roles of stop nodes. Platforms and station entrances are not stops and are not drawn. */
+/** Member roles of stop nodes. Station entrances are not stops and are not drawn. */
 const STOP_ROLES = new Set(['stop', 'stop_entry_only', 'stop_exit_only'])
+
+/** Member roles of platforms, which are nodes or ways. */
+const PLATFORM_ROLES = new Set(['platform', 'platform_entry_only', 'platform_exit_only'])
+
+/** A platform node, or a platform way with its outline and centre. Undefined when its geometry is missing. */
+function platformOf(data: OsmData, type: 'node' | 'way', ref: number): Platform | undefined {
+  if (type === 'node') {
+    const node = data.nodes.get(ref)
+    if (!node || !Number.isFinite(node.lat) || !Number.isFinite(node.lon)) return undefined
+    return { key: `n${ref}`, name: node.tags?.name ?? '', ref: node.tags?.ref ?? '', lat: node.lat, lon: node.lon }
+  }
+  const way = data.ways.get(ref)
+  if (!way) return undefined
+  const outline: [number, number][] = []
+  for (const nodeRef of way.nodes) {
+    const node = data.nodes.get(nodeRef)
+    if (node) outline.push([node.lon, node.lat])
+  }
+  if (outline.length === 0) return undefined
+  const lon = outline.reduce((sum, point) => sum + point[0], 0) / outline.length
+  const lat = outline.reduce((sum, point) => sum + point[1], 0) / outline.length
+  return {
+    key: `w${ref}`,
+    name: way.tags.name ?? '',
+    ref: way.tags.ref ?? '',
+    lat,
+    lon,
+    outline: outline.length > 1 ? outline : undefined,
+  }
+}
 
 /** Builds a route from a relation's track ways and its stop nodes. Ways outside the requested area are included. */
 export function relationRoute(data: OsmData, id: number): RouteSource {
@@ -168,12 +198,18 @@ export function relationRoute(data: OsmData, id: number): RouteSource {
   // The way each line comes from, in the same order, so routes of one line can share a way.
   const ways: number[] = []
   const stops: Stop[] = []
+  const platforms: Platform[] = []
   for (const member of relation.members) {
     if (member.type === 'node' && STOP_ROLES.has(member.role)) {
       const node = data.nodes.get(member.ref)
       if (node && Number.isFinite(node.lat) && Number.isFinite(node.lon)) {
-        stops.push({ key: `n${member.ref}`, name: node.tags?.name ?? '', lat: node.lat, lon: node.lon })
+        stops.push({ key: `n${member.ref}`, name: node.tags?.name ?? '', lat: node.lat, lon: node.lon, role: member.role })
       }
+      continue
+    }
+    if ((member.type === 'node' || member.type === 'way') && PLATFORM_ROLES.has(member.role)) {
+      const platform = platformOf(data, member.type, member.ref)
+      if (platform) platforms.push(platform)
       continue
     }
     if (member.type !== 'way' || !TRACK_ROLES.has(member.role)) continue
@@ -189,7 +225,7 @@ export function relationRoute(data: OsmData, id: number): RouteSource {
       ways.push(member.ref)
     }
   }
-  return { id, tags: relation.tags, lines, ways, stops }
+  return { id, tags: relation.tags, lines, ways, stops, platforms }
 }
 
 /** The box that holds every line of a route, or nothing when it has no lines. */
