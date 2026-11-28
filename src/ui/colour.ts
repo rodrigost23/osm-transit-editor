@@ -31,3 +31,8 @@ export function badgeInk(lineColour: string): string {
 export function needsEdge(lineColour: string): boolean {
   return luminance(lineColour) > EDGE_LUMINANCE
 }
+
+/** The colour of the casing that frames a line: ink on light lines, white on dark ones. */
+export function casingColour(lineColour: string): string {
+  return badgeInk(lineColour)
+}

@@ -21,6 +21,7 @@ import { formatHash, parseHash } from '@/core/map/position'
 import { LOCATE_TIMEOUT_MS, LOCATE_ZOOM, locateErrorMessage } from '@/core/map/locate'
 import { baseStyleUrl } from './base-style'
 import { ensurePillImage } from './station-pill'
+import { casingColour } from '@/ui/colour'
 import {
   emphasize,
   lineWidth,
@@ -117,6 +118,17 @@ class LocateControl implements maplibregl.IControl {
 }
 
 const emptyRoutes: RouteCollection = { type: 'FeatureCollection', features: [] }
+
+/** Adds the colour of each line's casing, chosen from the luminance of the line's own colour. */
+function withCasing(collection: RouteCollection): RouteCollection {
+  return {
+    ...collection,
+    features: collection.features.map((feature) => ({
+      ...feature,
+      properties: { ...feature.properties, casing: casingColour(feature.properties.colour) },
+    })),
+  }
+}
 const emptyPoints: PointCollection = { type: 'FeatureCollection', features: [] }
 
 interface MapViewProps {
@@ -197,7 +209,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
       const overview = map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID)
       // Lines, badges and stations come from the same routes, so they are set together.
       const show = (routes: RouteSource[], next: RouteCollection) => {
-        source.setData(next)
+        source.setData(withCasing(next))
         overview?.setData(linesToGeoJSON(routes, map.getZoom()))
         badges?.setData(badgesToGeoJSON(routes))
         shownRoutes = routes
@@ -354,14 +366,14 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
       map.addSource(BADGE_SOURCE_ID, { type: 'geojson', data: emptyPoints })
       map.addSource(STOP_SOURCE_ID, { type: 'geojson', data: emptyPoints })
       map.addSource(PILL_SOURCE_ID, { type: 'geojson', data: emptyPoints })
-      // A white casing under each route keeps it readable over the basemap.
+      // A casing under each route, dark on light lines and white on dark ones, keeps it readable over the basemap.
       map.addLayer({
         id: CASING_LAYER_ID,
         type: 'line',
         source: SOURCE_ID,
         minzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#ffffff', 'line-width': 8 },
+        paint: { 'line-color': ['get', 'casing'], 'line-width': 8 },
       })
       map.addLayer({
         id: LAYER_ID,
