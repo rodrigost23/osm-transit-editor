@@ -1,10 +1,12 @@
 import { cn } from '@/lib/utils'
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type SetStateAction } from 'react'
 import { config } from '@/core/config'
 import { modeLabel, stationDetails, type RouteSource, type Stop } from '@/core/data/geojson'
 import { groupLines, lineColour, lineHeader, lineKey, lineVariants, routeCentre } from '@/core/data/lines'
 import { searchPlaces, type Place } from '@/core/data/nominatim'
 import { describeError } from '@/core/data/route-loader'
+import type { MapPosition } from '@/core/map/position'
+import { viewToReturnTo } from '@/core/map/return-view'
 import { MapView, type MapTarget } from '@/ui/map/MapView'
 import { LinePanel } from '@/ui/map/LinePanel'
 import { displayLineName } from '@/ui/format'
@@ -34,6 +36,10 @@ export function StartScreen() {
   // Each line is listed under its route_master's name and colour, or its own when it has none.
   const lines = groupLines(visible).map((group) => [lineHeader(group[0]), ...group.slice(1)])
   const reloadRef = useRef<() => void>(() => {})
+  const viewRef = useRef<() => MapPosition | null>(() => null)
+  // The id of the selected line, mirrored for the map's click handler. The view from when the line was opened.
+  const selectedIdRef = useRef<number | null>(null)
+  const savedViewRef = useRef<MapPosition | null>(null)
   const listOpen = resultsOpen && results !== null
 
   // A click anywhere outside the search field closes its results.
@@ -56,10 +62,23 @@ export function StartScreen() {
   }
 
 
+  // Every change of the selected line goes through here. Closing it (← Lines, or a click on the empty map)
+  // returns the map to the view saved when the line was opened.
+  const selectLine = useCallback((value: SetStateAction<number | null>) => {
+    const next = typeof value === 'function' ? value(selectedIdRef.current) : value
+    selectedIdRef.current = next
+    setSelectedId(next)
+    if (next === null && savedViewRef.current) {
+      setTarget({ ...savedViewRef.current, id: Date.now() })
+      savedViewRef.current = null
+    }
+  }, [])
+
   // Picking a line opens its card and moves the map to the middle of the line.
   const chooseLine = (group: RouteSource[]) => {
+    savedViewRef.current = viewToReturnTo(savedViewRef.current, viewRef.current())
     setSelectedStop(null)
-    setSelectedId(group[0].id)
+    selectLine(group[0].id)
     const centre = routeCentre(group[0])
     if (centre) setTarget({ ...centre, zoom: 13, id: Date.now() })
   }
@@ -120,12 +139,13 @@ export function StartScreen() {
       <MapView
         target={target}
         setKnown={setKnown}
-        setSelectedId={setSelectedId}
+        setSelectedId={selectLine}
         selectedKey={selectedRoute ? lineKey(selectedRoute) : null}
         hoveredKey={hoveredLine}
         setHoveredLine={setHoveredLine}
         setVisible={setVisible}
         reloadRef={reloadRef}
+        viewRef={viewRef}
       />
       {selectedRoute ? (
         <LinePanel
@@ -134,12 +154,12 @@ export function StartScreen() {
           selectedStopKey={selectedStop?.key ?? null}
           onChooseVariant={(variant) => {
             setSelectedStop(null)
-            setSelectedId(variant.id)
+            selectLine(variant.id)
           }}
           onChooseStop={chooseStop}
           onBack={() => {
             setSelectedStop(null)
-            setSelectedId(null)
+            selectLine(null)
           }}
         />
       ) : (

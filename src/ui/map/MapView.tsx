@@ -18,7 +18,7 @@ import { IndexedDbStore } from '@/core/data/idb-store'
 import { lineKey, routesInView } from '@/core/data/lines'
 import { describeError, RouteLoader } from '@/core/data/route-loader'
 import { LayeredStore, MemoryStore } from '@/core/data/store'
-import { formatHash, parseHash } from '@/core/map/position'
+import { formatHash, parseHash, type MapPosition } from '@/core/map/position'
 import { LOCATE_TIMEOUT_MS, LOCATE_ZOOM, locateErrorMessage } from '@/core/map/locate'
 import { baseStyleUrl } from './base-style'
 import { ensurePillImage } from './station-pill'
@@ -158,9 +158,11 @@ interface MapViewProps {
   setVisible: Dispatch<SetStateAction<RouteSource[]>>
   /** Set by the map to reload the visible area. The panel calls it from its own button. */
   reloadRef: { current: () => void }
+  /** Set by the map to read its current view, the one to return to when a line is closed. */
+  viewRef: { current: () => MapPosition | null }
 }
 
-export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredKey, setHoveredLine, setVisible, reloadRef }: MapViewProps) {
+export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredKey, setHoveredLine, setVisible, reloadRef, viewRef }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   // The selection and the restyling of the layers for it, which the map effect sets up once the map exists.
@@ -309,6 +311,10 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
     }
     retry.current = () => void loadLines()
     reloadRef.current = () => void loadLines(true)
+    viewRef.current = () => {
+      const centre = map.getCenter()
+      return { lat: centre.lat, lon: centre.lng, zoom: map.getZoom() }
+    }
 
     // Keep the position in the hash so a reload or a shared link opens the same place.
     // replaceState does not fire hashchange, so this does not loop.
@@ -605,7 +611,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
       marker?.remove()
       map.remove()
     }
-  }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef])
+  }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef, viewRef])
 
   // A place or line chosen in the search moves the map there. The map then loads the lines of the new view.
   useEffect(() => {
