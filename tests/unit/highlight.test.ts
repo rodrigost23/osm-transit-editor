@@ -71,10 +71,8 @@ describe('emphasize', () => {
 })
 
 describe('lineWidth', () => {
-  it('is the base width at rest, wider under the pointer and widest when selected', () => {
-    expect(lineWidth(4, none)).toBe(4)
-    expect(lineWidth(4, none, 4)).toBe(8)
-    expect(lineWidth(4, { ...none, hoverLines: ['1||'] })).toEqual(['case', ['in', ['get', 'lineKey'], ['literal', ['1||']]], 6, 4])
-    expect(JSON.stringify(lineWidth(4, { ...none, selectedKey: '1||' }))).toContain('"1||"')
+  it('is the base width, plus the extra for a casing, whatever is lit', () => {
+    expect(lineWidth(4)).toBe(4)
+    expect(lineWidth(4, 4)).toBe(8)
   })
 })

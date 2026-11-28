@@ -70,16 +70,11 @@ export function hoveredLineMatch(highlight: Highlight): PaintExpression | null {
 }
 
 /**
- * Width of a line-like feature: the base width at rest, +2 under the pointer and +4 when selected.
- * `extra` adds to every state, for the casing that frames the line.
+ * Width of a line-like feature. Selection and hover never change it: they only dim the rest.
+ * `extra` adds to the base width, for the casing that frames the line.
  */
-export function lineWidth(base: number, highlight: Highlight, extra = 0): NumberPaint {
-  const cases: unknown[] = []
-  if (highlight.selectedKey !== null) cases.push(['==', ['get', 'lineKey'], highlight.selectedKey], base + 4 + extra)
-  const hovered = hoveredLineMatch(highlight)
-  if (hovered !== null) cases.push(hovered, base + 2 + extra)
-  if (cases.length === 0) return base + extra
-  return asPaint(['case', ...cases, base + extra] as PaintExpression)
+export function lineWidth(base: number, extra = 0): number {
+  return base + extra
 }
 
 /** Matches the station under the pointer, or null when none is. */
