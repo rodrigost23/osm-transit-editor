@@ -5,7 +5,7 @@ import { modeLabel, stationDetails, type RouteSource, type Stop } from '@/core/d
 import { groupLines, lineColour, lineHeader, lineKey, lineVariants, routeCentre } from '@/core/data/lines'
 import { searchPlaces, type Place } from '@/core/data/nominatim'
 import { describeError } from '@/core/data/route-loader'
-import type { MapPosition } from '@/core/map/position'
+import { formatHash, parseSelection, type MapPosition, type Selection } from '@/core/map/position'
 import { viewToReturnTo } from '@/core/map/return-view'
 import { MapView, type MapTarget } from '@/ui/map/MapView'
 import { LinePanel } from '@/ui/map/LinePanel'
@@ -40,6 +40,8 @@ export function StartScreen() {
   // The id of the selected line, mirrored for the map's click handler. The view from when the line was opened.
   const selectedIdRef = useRef<number | null>(null)
   const savedViewRef = useRef<MapPosition | null>(null)
+  // The station named in the link, kept until its line is loaded.
+  const pendingStation = useRef<string | null>(parseSelection(window.location.hash).station)
   const listOpen = resultsOpen && results !== null
 
   // A click anywhere outside the search field closes its results.
@@ -69,10 +71,43 @@ export function StartScreen() {
     selectedIdRef.current = next
     setSelectedId(next)
     if (next === null && savedViewRef.current) {
-      setTarget({ ...savedViewRef.current, id: Date.now() })
+      setTarget({ ...savedViewRef.current, id: Date.now(), restore: true })
       savedViewRef.current = null
     }
   }, [])
+
+  // The station named in the link is opened once its line has loaded.
+  useEffect(() => {
+    if (!selectedRoute || pendingStation.current === null) return
+    const stop = (selectedRoute.stops ?? []).find((candidate) => candidate.key === pendingStation.current)
+    pendingStation.current = null
+    if (stop) setSelectedStop(stop)
+  }, [selectedRoute])
+
+  // The line and station are kept in the hash. A new line is a new history entry, so Back returns to the list.
+  // Nothing is written when the hash already says so, which covers a link being opened and Back.
+  useEffect(() => {
+    const next: Selection = { line: selectedId, station: selectedStop?.key ?? null }
+    const current = parseSelection(window.location.hash)
+    if (current.line === next.line && current.station === next.station) return
+    const view = viewRef.current()
+    if (!view) return
+    const hash = formatHash(view, next)
+    if (current.line !== next.line) window.history.pushState(null, '', hash)
+    else window.history.replaceState(null, '', hash)
+  }, [selectedId, selectedStop])
+
+  // Back and forward move between lines that were opened from the list.
+  useEffect(() => {
+    const onPopState = () => {
+      const { line } = parseSelection(window.location.hash)
+      if (line === selectedIdRef.current) return
+      if (line === null) setSelectedStop(null)
+      selectLine(line)
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [selectLine])
 
   // Picking a line opens its card and moves the map to the middle of the line.
   const chooseLine = (group: RouteSource[]) => {

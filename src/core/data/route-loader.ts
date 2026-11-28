@@ -549,6 +549,11 @@ export class RouteLoader {
     }
   }
 
+  /** One route by its relation id, with its route_master, for a line that is named in a link. */
+  route(id: number, signal: AbortSignal): Promise<RouteSource> {
+    return this.withMaster((routeId, s) => this.fetchRouteOsm(routeId, s))(id, signal)
+  }
+
   private async fetchRouteOsm(id: number, signal: AbortSignal): Promise<RouteSource> {
     const text = await this.requestOrMirror(relationFullUrl(this.apiUrl, id), overpassRelationQuery(id), signal)
     return relationRoute(parseOsmJson(text), id)

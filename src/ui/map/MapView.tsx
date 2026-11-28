@@ -18,7 +18,8 @@ import { IndexedDbStore } from '@/core/data/idb-store'
 import { lineKey, routesInView } from '@/core/data/lines'
 import { describeError, RouteLoader } from '@/core/data/route-loader'
 import { LayeredStore, MemoryStore } from '@/core/data/store'
-import { formatHash, parseHash, type MapPosition } from '@/core/map/position'
+import { formatHash, parseHash, parseSelection, type MapPosition } from '@/core/map/position'
+import { cameraPadding, NO_PADDING } from '@/core/map/padding'
 import { LOCATE_TIMEOUT_MS, LOCATE_ZOOM, locateErrorMessage } from '@/core/map/locate'
 import { baseStyleUrl } from './base-style'
 import { ensurePillImage } from './station-pill'
@@ -46,6 +47,8 @@ export interface MapTarget {
   lon: number
   zoom: number
   id: number
+  /** A view saved earlier, restored exactly, without the panel's padding. */
+  restore?: boolean
 }
 
 const SOURCE_ID = 'transit-routes'
@@ -318,10 +321,31 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
 
     // Keep the position in the hash so a reload or a shared link opens the same place.
     // replaceState does not fire hashchange, so this does not loop.
+    // The selection in the hash is kept as it is; the line and station are written by StartScreen.
     const writeHash = () => {
       const center = map.getCenter()
-      const hash = formatHash({ lat: center.lat, lon: center.lng, zoom: map.getZoom() })
+      const hash = formatHash({ lat: center.lat, lon: center.lng, zoom: map.getZoom() }, parseSelection(window.location.hash))
       window.history.replaceState(null, '', hash)
+    }
+
+    // A line named in the link is loaded by its id and selected, whether or not its view is loaded.
+    // A line that cannot be loaded is dropped from the link, and the list shows instead.
+    const lineRequest = new AbortController()
+    const requestedLine = parseSelection(window.location.hash).line
+    if (requestedLine !== null) {
+      loader
+        .route(requestedLine, lineRequest.signal)
+        .then((route) => {
+          seen.set(route.id, route)
+          setKnown([...seen.values()])
+          setSelectedId(route.id)
+        })
+        .catch((error: unknown) => {
+          if (lineRequest.signal.aborted) return
+          console.error('Could not load the line in the link:', error)
+          const center = map.getCenter()
+          window.history.replaceState(null, '', formatHash({ lat: center.lat, lon: center.lng, zoom: map.getZoom() }))
+        })
     }
 
     // Hover is kept here and read by applyHighlight, which restyles the layers. Nothing is redrawn.
@@ -589,7 +613,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
             } else {
               marker.setLngLat([lon, lat])
             }
-            map.flyTo({ center: [lon, lat], zoom: LOCATE_ZOOM })
+            map.flyTo({ center: [lon, lat], zoom: LOCATE_ZOOM, padding: cameraPadding(window.innerWidth) })
           },
           (error) => {
             locating = false
@@ -606,6 +630,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
     return () => {
       closed = true
       clearTimeout(debounce)
+      lineRequest.abort()
       controller?.abort()
       mapRef.current = null
       marker?.remove()
@@ -615,7 +640,12 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
 
   // A place or line chosen in the search moves the map there. The map then loads the lines of the new view.
   useEffect(() => {
-    if (target) mapRef.current?.flyTo({ center: [target.lon, target.lat], zoom: target.zoom })
+    if (target)
+      mapRef.current?.flyTo({
+        center: [target.lon, target.lat],
+        zoom: target.zoom,
+        padding: target.restore ? NO_PADDING : cameraPadding(window.innerWidth),
+      })
   }, [target])
 
 
