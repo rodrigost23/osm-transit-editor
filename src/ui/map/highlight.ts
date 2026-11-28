@@ -23,7 +23,7 @@ export interface Highlight {
 }
 
 /** Opacity of what is not lit, while anything is lit. */
-export const DIMMED_OPACITY = 0.15
+export const DIMMED_OPACITY = 0.35
 
 function asPaint(expression: PaintExpression): NumberPaint {
   return expression as unknown as NumberPaint
@@ -67,6 +67,19 @@ export function emphasize(base: NumberPaint, bump: number, matches: PaintExpress
 export function hoveredLineMatch(highlight: Highlight): PaintExpression | null {
   if (highlight.hoverLines.length === 0) return null
   return ['in', ['get', 'lineKey'], ['literal', highlight.hoverLines]]
+}
+
+/**
+ * Width of a line-like feature: the base width at rest, +2 under the pointer and +4 when selected.
+ * `extra` adds to every state, for the casing that frames the line.
+ */
+export function lineWidth(base: number, highlight: Highlight, extra = 0): NumberPaint {
+  const cases: unknown[] = []
+  if (highlight.selectedKey !== null) cases.push(['==', ['get', 'lineKey'], highlight.selectedKey], base + 4 + extra)
+  const hovered = hoveredLineMatch(highlight)
+  if (hovered !== null) cases.push(hovered, base + 2 + extra)
+  if (cases.length === 0) return base + extra
+  return asPaint(['case', ...cases, base + extra] as PaintExpression)
 }
 
 /** Matches the station under the pointer, or null when none is. */

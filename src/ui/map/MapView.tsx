@@ -23,6 +23,7 @@ import { baseStyleUrl } from './base-style'
 import { ensurePillImage } from './station-pill'
 import {
   emphasize,
+  lineWidth,
   hoveredLineMatch,
   hoveredStationMatch,
   isActive,
@@ -311,9 +312,9 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-width', emphasize(3, 3, lineMatch))
       map.setPaintProperty(CASING_LAYER_ID, 'line-opacity', lineOpacity)
-      map.setPaintProperty(CASING_LAYER_ID, 'line-width', emphasize(9, 3, lineMatch))
+      map.setPaintProperty(CASING_LAYER_ID, 'line-width', lineWidth(4, highlight, 4))
       map.setPaintProperty(LAYER_ID, 'line-opacity', lineOpacity)
-      map.setPaintProperty(LAYER_ID, 'line-width', emphasize(6, 3, lineMatch))
+      map.setPaintProperty(LAYER_ID, 'line-width', lineWidth(4, highlight))
       map.setPaintProperty(BADGE_LAYER_ID, 'circle-opacity', lineOpacity)
       map.setPaintProperty(BADGE_LAYER_ID, 'circle-stroke-opacity', lineOpacity)
       map.setPaintProperty(BADGE_LAYER_ID, 'circle-radius', emphasize(10, 2, lineMatch))
@@ -360,7 +361,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
         source: SOURCE_ID,
         minzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#ffffff', 'line-width': 9 },
+        paint: { 'line-color': '#ffffff', 'line-width': 8 },
       })
       map.addLayer({
         id: LAYER_ID,
@@ -368,7 +369,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
         source: SOURCE_ID,
         minzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': ['get', 'colour'], 'line-width': 6 },
+        paint: { 'line-color': ['get', 'colour'], 'line-width': 4 },
       })
       // Stations sit under the badges. Zoomed out, one dot per station; from STOP_MIN_ZOOM on, one dot
       // per stop, so a station served by parallel tracks shows a dot on each.
@@ -420,7 +421,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
         source: STOP_SOURCE_ID,
         minzoom: STOP_MIN_ZOOM,
         layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 0.9], 'text-anchor': 'top' },
-        paint: { 'text-color': '#1d1d1f', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
+        paint: { 'text-color': '#1b2430', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
       })
       // One round badge per line, carrying its ref in the line's colour, on the middle of its track.
       map.addLayer({
@@ -445,7 +446,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
         source: BADGE_SOURCE_ID,
         minzoom: BADGE_MIN_ZOOM,
         layout: { 'text-field': ['get', 'mode'], 'text-font': ['Noto Sans Regular'], 'text-size': 10, 'text-offset': [0, -1.6], 'text-allow-overlap': true },
-        paint: { 'text-color': '#5c5c63', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
+        paint: { 'text-color': '#3f4a58', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
       })
       // Clicking a line selects it, and clicking the selected line again clears the selection.
       map.on('click', [LAYER_ID, OVERVIEW_LAYER_ID], (event) => {

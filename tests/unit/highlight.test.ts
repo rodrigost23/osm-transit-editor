@@ -5,6 +5,7 @@ import {
   hoveredLineMatch,
   isActive,
   litLines,
+  lineWidth,
   litStations,
   opacityFor,
   type Highlight,
@@ -66,5 +67,14 @@ describe('emphasize', () => {
 
   it('adds the bump on matching features', () => {
     expect(emphasize(6, 3, ['==', ['get', 'lineKey'], '1||'])).toEqual(['case', ['==', ['get', 'lineKey'], '1||'], ['+', 6, 3], 6])
+  })
+})
+
+describe('lineWidth', () => {
+  it('is the base width at rest, wider under the pointer and widest when selected', () => {
+    expect(lineWidth(4, none)).toBe(4)
+    expect(lineWidth(4, none, 4)).toBe(8)
+    expect(lineWidth(4, { ...none, hoverLines: ['1||'] })).toEqual(['case', ['in', ['get', 'lineKey'], ['literal', ['1||']]], 6, 4])
+    expect(JSON.stringify(lineWidth(4, { ...none, selectedKey: '1||' }))).toContain('"1||"')
   })
 })
