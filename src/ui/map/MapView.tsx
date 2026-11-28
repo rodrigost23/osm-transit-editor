@@ -22,7 +22,7 @@ import { formatHash, parseHash } from '@/core/map/position'
 import { LOCATE_TIMEOUT_MS, LOCATE_ZOOM, locateErrorMessage } from '@/core/map/locate'
 import { baseStyleUrl } from './base-style'
 import { ensurePillImage } from './station-pill'
-import { casingColour } from '@/ui/colour'
+import { casingColour, needsCasing } from '@/ui/colour'
 import {
   emphasize,
   lineWidth,
@@ -128,13 +128,17 @@ interface Coloured {
   features: { properties: { colour: string } }[]
 }
 
-/** Adds the colour of each line's casing, a shade of the line's own colour, to every feature. */
+/** Adds each line's casing to every feature: only light lines get one, a darker shade of their own colour. */
 function withCasing<C extends Coloured>(collection: C): C {
   return {
     ...collection,
     features: collection.features.map((feature) => ({
       ...feature,
-      properties: { ...feature.properties, casing: casingColour(feature.properties.colour) },
+      properties: {
+        ...feature.properties,
+        hasCasing: needsCasing(feature.properties.colour),
+        casing: casingColour(feature.properties.colour),
+      },
     })),
   } as C
 }
@@ -376,6 +380,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
         minzoom: config.lineVisibleZoom,
         maxzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
+        filter: ['get', 'hasCasing'],
         paint: { 'line-color': ['get', 'casing'], 'line-width': 5 },
       })
       map.addLayer({
@@ -392,13 +397,14 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
       map.addSource(STOP_SOURCE_ID, { type: 'geojson', data: emptyPoints })
       map.addSource(PLATFORM_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
       map.addSource(PILL_SOURCE_ID, { type: 'geojson', data: emptyPoints })
-      // A casing under each route, a darker shade of the line, keeps it readable over the basemap.
+      // A casing under each light route, a darker shade of the line, keeps it readable over the basemap.
       map.addLayer({
         id: CASING_LAYER_ID,
         type: 'line',
         source: SOURCE_ID,
         minzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
+        filter: ['get', 'hasCasing'],
         paint: { 'line-color': ['get', 'casing'], 'line-width': 8 },
       })
       map.addLayer({

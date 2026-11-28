@@ -2,8 +2,9 @@
 const INK = '#1B2430'
 const INK_INVERSE = '#FFFFFF'
 const EDGE_LUMINANCE = 0.6
-// Lightness (OKLCH L) above which a casing is a darker shade; below it, a lighter one.
-const CASING_SPLIT = 0.35
+// Only lines lighter than this get a casing: they would vanish on the white map without one.
+const CASING_LUMINANCE = 0.5
+// How much darker than the line the casing is, in OKLCH lightness.
 const CASING_STEP = 0.22
 
 function channel(value: number): number {
@@ -33,16 +34,18 @@ export function needsEdge(lineColour: string): boolean {
   return luminance(lineColour) > EDGE_LUMINANCE
 }
 
-/**
- * The colour of the casing that frames a line: the same hue at another lightness.
- * Lines are darkened, except very dark ones, which are lightened so the casing still shows.
- */
+/** Whether a line is light enough to need a darker casing to stand out on the map. */
+export function needsCasing(lineColour: string): boolean {
+  return luminance(lineColour) > CASING_LUMINANCE
+}
+
+/** The colour of the casing that frames a light line: the same hue, a shade darker. */
 export function casingColour(lineColour: string): string {
   const [r, g, b] = rgbOf(lineColour).map(channel)
   const [lightness, a, bb] = linearToOklab(r, g, b)
   const chroma = Math.hypot(a, bb)
   const hue = Math.atan2(bb, a)
-  const target = lightness > CASING_SPLIT ? lightness - CASING_STEP : lightness + CASING_STEP
+  const target = lightness - CASING_STEP
   // Shifting lightness can push the colour out of the sRGB gamut, so chroma is reduced until it fits.
   let c = chroma
   let rgb = oklabToLinear(target, c * Math.cos(hue), c * Math.sin(hue))
