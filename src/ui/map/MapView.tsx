@@ -49,6 +49,7 @@ export interface MapTarget {
 
 const SOURCE_ID = 'transit-routes'
 const CASING_LAYER_ID = 'routes-casing'
+const OVERVIEW_CASING_LAYER_ID = 'transit-overview-casing'
 const LAYER_ID = 'transit-routes-line'
 // Zoomed out, one line per route name, drawn from the visible zoom up to the zoom where routes take over.
 const OVERVIEW_SOURCE_ID = 'transit-overview'
@@ -119,15 +120,19 @@ class LocateControl implements maplibregl.IControl {
 
 const emptyRoutes: RouteCollection = { type: 'FeatureCollection', features: [] }
 
-/** Adds the colour of each line's casing, chosen from the luminance of the line's own colour. */
-function withCasing(collection: RouteCollection): RouteCollection {
+interface Coloured {
+  features: { properties: { colour: string } }[]
+}
+
+/** Adds the colour of each line's casing, a shade of the line's own colour, to every feature. */
+function withCasing<C extends Coloured>(collection: C): C {
   return {
     ...collection,
     features: collection.features.map((feature) => ({
       ...feature,
       properties: { ...feature.properties, casing: casingColour(feature.properties.colour) },
     })),
-  }
+  } as C
 }
 const emptyPoints: PointCollection = { type: 'FeatureCollection', features: [] }
 
@@ -210,7 +215,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
       // Lines, badges and stations come from the same routes, so they are set together.
       const show = (routes: RouteSource[], next: RouteCollection) => {
         source.setData(withCasing(next))
-        overview?.setData(linesToGeoJSON(routes, map.getZoom()))
+        overview?.setData(withCasing(linesToGeoJSON(routes, map.getZoom())))
         badges?.setData(badgesToGeoJSON(routes))
         shownRoutes = routes
         stops?.setData(stopsToGeoJSON(routes, map.getZoom()))
@@ -323,6 +328,8 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
       const stationMatch = hoveredStationMatch(highlight)
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-width', emphasize(3, 3, lineMatch))
+      map.setPaintProperty(OVERVIEW_CASING_LAYER_ID, 'line-opacity', lineOpacity)
+      map.setPaintProperty(OVERVIEW_CASING_LAYER_ID, 'line-width', emphasize(5, 3, lineMatch))
       map.setPaintProperty(CASING_LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(CASING_LAYER_ID, 'line-width', lineWidth(4, highlight, 4))
       map.setPaintProperty(LAYER_ID, 'line-opacity', lineOpacity)
@@ -345,7 +352,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
     // Stations move with their lanes below zoom 14, so they are placed again at each zoom.
     map.on('zoomend', () => {
       map.getSource<maplibregl.GeoJSONSource>(STOP_SOURCE_ID)?.setData(stopsToGeoJSON(shownRoutes, map.getZoom()))
-      if (shownRoutes.length > 0) map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID)?.setData(linesToGeoJSON(shownRoutes, map.getZoom()))
+      if (shownRoutes.length > 0) map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID)?.setData(withCasing(linesToGeoJSON(shownRoutes, map.getZoom())))
       const shared = sharedStationsToGeoJSON(shownRoutes, map.getZoom())
       for (const station of shared.features) ensurePillImage(map, station.properties.colourA, station.properties.colourB)
       map.getSource<maplibregl.GeoJSONSource>(PILL_SOURCE_ID)?.setData(shared)
@@ -353,6 +360,16 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
     map.on('load', () => {
       map.addSource(SOURCE_ID, { type: 'geojson', data: emptyRoutes })
       map.addSource(OVERVIEW_SOURCE_ID, { type: 'geojson', data: emptyRoutes })
+      // Zoomed out, the casing is drawn under the thin overview lines too, so pale ones stay visible.
+      map.addLayer({
+        id: OVERVIEW_CASING_LAYER_ID,
+        type: 'line',
+        source: OVERVIEW_SOURCE_ID,
+        minzoom: config.lineVisibleZoom,
+        maxzoom: config.minLineZoom,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ['get', 'casing'], 'line-width': 5 },
+      })
       map.addLayer({
         id: OVERVIEW_LAYER_ID,
         type: 'line',
@@ -366,7 +383,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
       map.addSource(BADGE_SOURCE_ID, { type: 'geojson', data: emptyPoints })
       map.addSource(STOP_SOURCE_ID, { type: 'geojson', data: emptyPoints })
       map.addSource(PILL_SOURCE_ID, { type: 'geojson', data: emptyPoints })
-      // A casing under each route, dark on light lines and white on dark ones, keeps it readable over the basemap.
+      // A casing under each route, a darker shade of the line, keeps it readable over the basemap.
       map.addLayer({
         id: CASING_LAYER_ID,
         type: 'line',
