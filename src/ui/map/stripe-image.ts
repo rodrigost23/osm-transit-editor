@@ -1,8 +1,8 @@
 import type * as maplibregl from 'maplibre-gl'
 import { dotImageName } from '@/core/data/geojson'
 
-// The width of one stripe, in image pixels, at the pixel ratio below: 4 CSS pixels, so a 4 px line shows each colour.
-const STRIPE = 8
+// The width of one stripe, in image pixels, at the pixel ratio below: 6 CSS pixels, so each colour is a visible band.
+const STRIPE = 12
 const PIXEL_RATIO = 2
 
 /** The name of the image of diagonal stripes in the given colours, in order. */
@@ -49,7 +49,7 @@ export function ensureDotImage(map: maplibregl.Map, colours: readonly string[]):
   context.beginPath()
   context.arc(centre, centre, centre, 0, 2 * Math.PI)
   context.clip()
-  paintStripes(context, colours, 4, DOT_SIZE)
+  paintStripes(context, colours, 8, DOT_SIZE)
   context.restore()
   context.beginPath()
   context.arc(centre, centre, DOT_INNER, 0, 2 * Math.PI)
