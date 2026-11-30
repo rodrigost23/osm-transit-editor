@@ -15,10 +15,8 @@ import {
   type RouteSource,
 } from '@/core/data/geojson'
 import { IndexedDbStore } from '@/core/data/idb-store'
-import { ModeIcon } from '@/ui/components/ModeIcon'
 import { lineKey, routesInView } from '@/core/data/lines'
 import { describeError, RouteLoader } from '@/core/data/route-loader'
-import { modeName } from '@/core/data/geojson'
 import { LayeredStore, MemoryStore } from '@/core/data/store'
 import { formatHash, parseHash, parseSelection, type MapPosition } from '@/core/map/position'
 import { cameraPadding, NO_PADDING } from '@/core/map/padding'
@@ -165,17 +163,25 @@ interface MapViewProps {
   reloadRef: { current: () => void }
   /** Set by the map to read its current view, the one to return to when a line is closed. */
   viewRef: { current: () => MapPosition | null }
+  /** The transport modes (route tag values) the user has switched off. */
+  hiddenModes: ReadonlySet<string>
+  /** Reports the modes on the map, so the screen can offer them as chips. */
+  setModesOnMap: Dispatch<SetStateAction<string[]>>
 }
 
-/** The set with a mode added when it is not there, and removed when it is. */
-function toggled(modes: ReadonlySet<string>, mode: string): ReadonlySet<string> {
-  const next = new Set(modes)
-  if (next.has(mode)) next.delete(mode)
-  else next.add(mode)
-  return next
-}
-
-export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredKey, setHoveredLine, setVisible, reloadRef, viewRef }: MapViewProps) {
+export function MapView({
+  target,
+  setKnown,
+  setSelectedId,
+  selectedKey,
+  hoveredKey,
+  setHoveredLine,
+  setVisible,
+  reloadRef,
+  viewRef,
+  hiddenModes,
+  setModesOnMap,
+}: MapViewProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   // The selection and the restyling of the layers for it, which the map effect sets up once the map exists.
@@ -191,9 +197,6 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
   const [loadError, setLoadError] = useState<string | null>(null)
   // What went wrong with the last locate request, or null.
   const [locateError, setLocateError] = useState<string | null>(null)
-  // The transport modes (route tag values) the user has switched off, and the modes on the map to offer as chips.
-  const [hiddenModes, setHiddenModes] = useState<ReadonlySet<string>>(new Set())
-  const [modesOnMap, setModesOnMap] = useState<string[]>([])
   const hiddenModesRef = useRef<ReadonlySet<string>>(hiddenModes)
   const redraw = useRef<() => void>(() => {})
 
@@ -669,7 +672,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
       marker?.remove()
       map.remove()
     }
-  }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef, viewRef])
+  }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef, viewRef, setModesOnMap])
 
   // A place or line chosen in the search moves the map there. The map then loads the lines of the new view.
   useEffect(() => {
@@ -687,24 +690,6 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
   return (
     <>
       <div ref={container} className="map" style={{ position: 'absolute', inset: 0 }} />
-      {modesOnMap.length > 1 && (
-        <div className="mode-chips" role="group" aria-label="Transport modes">
-          {modesOnMap.map((mode) => {
-            const on = !hiddenModes.has(mode)
-            return (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setHiddenModes((previous) => toggled(previous, mode))}
-              >
-                <ModeIcon mode={mode} />
-                {modeName(mode)}
-              </button>
-            )
-          })}
-        </div>
-      )}
       {zoomedOut && <p className="zoom-hint">Zoom in to see lines.</p>}
       {loading && !zoomedOut && !loadError && <p className="zoom-hint">Loading lines…</p>}
       {waitSeconds !== null && (

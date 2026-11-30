@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type SetStateAction } from 'react'
 import { config } from '@/core/config'
-import { modeLabel, stationDetails, type RouteSource, type Stop } from '@/core/data/geojson'
+import { modeLabel, modeName, stationDetails, type RouteSource, type Stop } from '@/core/data/geojson'
 import { groupLines, lineColour, lineHeader, lineKey, lineVariants, routeCentre } from '@/core/data/lines'
 import { searchPlaces, type Place } from '@/core/data/nominatim'
 import { describeError } from '@/core/data/route-loader'
@@ -18,6 +18,14 @@ import { Button } from '@/ui/components/ui/button'
 
 // A floating panel over the full-screen map. Place search goes to Nominatim on Enter and lists the matches.
 // The list shows the lines on screen, from the routes already loaded, so it needs no request.
+/** The set with a mode added when it is not there, and removed when it is. */
+function toggled(modes: ReadonlySet<string>, mode: string): ReadonlySet<string> {
+  const next = new Set(modes)
+  if (next.has(mode)) next.delete(mode)
+  else next.add(mode)
+  return next
+}
+
 export function StartScreen() {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
@@ -28,6 +36,9 @@ export function StartScreen() {
   const searchCount = useRef(0)
   const [target, setTarget] = useState<MapTarget | undefined>()
   const [known, setKnown] = useState<RouteSource[]>([])
+  // The transport modes switched off with the chips under the search, and the modes the map has loaded.
+  const [hiddenModes, setHiddenModes] = useState<ReadonlySet<string>>(new Set())
+  const [modesOnMap, setModesOnMap] = useState<string[]>([])
   const [visible, setVisible] = useState<RouteSource[]>([])
   const [selectedId, setSelectedId] = useState<number | null>(null)
   // The line under the pointer, on the map or in the list. Both highlight it.
@@ -181,6 +192,8 @@ export function StartScreen() {
         setVisible={setVisible}
         reloadRef={reloadRef}
         viewRef={viewRef}
+        hiddenModes={hiddenModes}
+        setModesOnMap={setModesOnMap}
       />
       {selectedRoute ? (
         <LinePanel
@@ -256,6 +269,28 @@ export function StartScreen() {
               </ul>
             )}
           </div>
+          {modesOnMap.length > 1 && (
+            <div className="flex flex-wrap gap-1.5 border-b border-border-subtle p-3" role="group" aria-label="Transport modes">
+              {modesOnMap.map((mode) => {
+                const on = !hiddenModes.has(mode)
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setHiddenModes((previous) => toggled(previous, mode))}
+                    className={cn(
+                      'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12px] leading-4 font-medium transition-colors duration-120 ease-out focus-visible:outline-none focus-visible:shadow-focus',
+                      on ? 'border-transparent bg-surface-inverse text-ink-inverse' : 'border-border bg-surface text-ink-muted hover:bg-surface-hover',
+                    )}
+                  >
+                    <ModeIcon mode={mode} />
+                    {modeName(mode)}
+                  </button>
+                )
+              })}
+            </div>
+          )}
           <div>
             <div className="flex items-center justify-between gap-2 border-b border-border-subtle px-4 pt-3 pb-2.5">
               <div className="min-w-0">

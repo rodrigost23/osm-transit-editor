@@ -61,7 +61,8 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
         </Button>
       </header>
       {variants.length > 1 && (
-        <div className="flex gap-1 border-b border-border-subtle p-2" role="group" aria-label="Direction">
+        <div className="flex gap-1 border-b border-border-subtle p-2">
+          <div className="flex w-full gap-0.5 rounded-lg bg-surface-sunken p-0.5" role="group" aria-label="Direction">
           {variants.map((variant) => {
             const active = variant.id === current.id
             return (
@@ -73,14 +74,15 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
                 className={cn(
                   'h-7 flex-1 cursor-pointer truncate rounded-md border px-2 text-[12px] leading-4 font-medium transition-colors duration-120 ease-out focus-visible:outline-none focus-visible:shadow-focus',
                   active
-                    ? 'border-border bg-surface font-semibold text-ink'
-                    : 'border-transparent text-ink-muted hover:bg-surface-hover',
+                    ? 'border-transparent bg-surface font-semibold text-ink shadow-control'
+                    : 'border-transparent text-ink-muted hover:text-ink',
                 )}
               >
                 {directionLabel(variant)}
               </button>
             )
           })}
+          </div>
         </div>
       )}
       <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
