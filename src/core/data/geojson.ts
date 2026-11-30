@@ -99,6 +99,11 @@ export class RouteChangeTracker {
   }
 }
 
+/** The name of the image of a station dot striped in the given colours. */
+export function dotImageName(colours: readonly string[]): string {
+  return `dot-${colours.join('-')}`
+}
+
 /**
  * One point per stop, in the colour of the first route (by id) that serves it. A stop shared by
  * several routes is drawn once. Each stop carries a `label` (its name, only on the first stop
@@ -112,10 +117,15 @@ export function stopsToGeoJSON(routes: readonly RouteSource[], zoom?: number): P
   const offsets = zoom !== undefined && zoom < PARALLEL_MAX_ZOOM ? laneOffsets(routes) : undefined
   const reference = overviewLanes(routes).reference
   const linesAt = new Map<string, Set<string>>()
+  const coloursAt = new Map<string, string[]>()
   for (const route of routes) {
+    const { colour } = resolveColour(route.tags.colour)
     for (const stop of route.stops ?? []) {
       const identity = stop.name ? stationName(stop.name) : stop.key
       linesAt.set(identity, (linesAt.get(identity) ?? new Set()).add(lineKey(route)))
+      const colours = coloursAt.get(identity) ?? []
+      if (!colours.includes(colour)) colours.push(colour)
+      coloursAt.set(identity, colours)
     }
   }
   const features: PointFeature[] = []
@@ -142,6 +152,8 @@ export function stopsToGeoJSON(routes: readonly RouteSource[], zoom?: number): P
           primary: String(firstWithName),
           colour,
           lines: [...(linesAt.get(name || stop.key) ?? [])],
+          colours: coloursAt.get(name || stop.key) ?? [colour],
+          image: dotImageName(coloursAt.get(name || stop.key) ?? [colour]),
         },
       })
     }

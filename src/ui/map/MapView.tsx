@@ -24,7 +24,7 @@ import { LOCATE_TIMEOUT_MS, LOCATE_ZOOM, locateErrorMessage } from '@/core/map/l
 import { baseStyleUrl } from './base-style'
 import type { DraftView } from '@/ui/edits/useDrafts'
 import { ensurePillImage } from './station-pill'
-import { ensureStripeImage } from './stripe-image'
+import { ensureDotImage, ensureStripeImage } from './stripe-image'
 import { casingColour, needsCasing } from '@/ui/colour'
 import {
   emphasize,
@@ -41,6 +41,12 @@ import {
 // MapLibre 6 resolves its worker next to its own module, which a bundler does
 // not emit. Pointing it at the bundled asset keeps the worker under the base path.
 maplibregl.setWorkerUrl(workerUrl)
+
+/** Adds the striped dot image of each stop to the map, once per colour set, and returns the stops unchanged. */
+function stopsWithImages(map: maplibregl.Map, collection: PointCollection): PointCollection {
+  for (const stop of collection.features) ensureDotImage(map, stop.properties.colours as string[])
+  return collection
+}
 
 /** A place the map should move to. A new id moves the map, even to the same place. */
 export interface MapTarget {
@@ -288,7 +294,7 @@ export function MapView({
       source.setData(withCasing(next))
       overview?.setData(withCasing(linesToGeoJSON(routes, map.getZoom())))
       shownRoutes = routes
-      stops?.setData(stopsToGeoJSON(routes, map.getZoom()))
+      stops?.setData(stopsWithImages(map, stopsToGeoJSON(routes, map.getZoom())))
       const sharedWays = sharedWaysToGeoJSON(routes)
       for (const way of sharedWays.features) ensureStripeImage(map, way.properties.colours)
       map.getSource<maplibregl.GeoJSONSource>(SHARED_SOURCE_ID)?.setData(sharedWays)
@@ -485,15 +491,14 @@ export function MapView({
       map.setPaintProperty(STOP_LAYER_ID, 'circle-opacity', stationOpacity)
       map.setPaintProperty(STOP_LAYER_ID, 'circle-stroke-opacity', stationOpacity)
       map.setPaintProperty(STOP_LAYER_ID, 'circle-radius', emphasize(STOP_RADIUS_ZOOMED, 2, stationMatch))
-      map.setPaintProperty(STOP_ALL_LAYER_ID, 'circle-opacity', stationOpacity)
-      map.setPaintProperty(STOP_ALL_LAYER_ID, 'circle-stroke-opacity', stationOpacity)
-      map.setPaintProperty(STOP_ALL_LAYER_ID, 'circle-radius', emphasize(4, 2, stationMatch))
+      map.setPaintProperty(STOP_ALL_LAYER_ID, 'icon-opacity', stationOpacity)
+      map.setLayoutProperty(STOP_ALL_LAYER_ID, 'icon-size', emphasize(1, 0.5, stationMatch))
       map.setPaintProperty(STOP_LABEL_ID, 'text-opacity', stationOpacity)
     }
 
     // Stations move with their lanes below zoom 14, so they are placed again at each zoom.
     map.on('zoomend', () => {
-      map.getSource<maplibregl.GeoJSONSource>(STOP_SOURCE_ID)?.setData(stopsToGeoJSON(shownRoutes, map.getZoom()))
+      map.getSource<maplibregl.GeoJSONSource>(STOP_SOURCE_ID)?.setData(stopsWithImages(map, stopsToGeoJSON(shownRoutes, map.getZoom())))
       map.getSource<maplibregl.GeoJSONSource>(PLATFORM_SOURCE_ID)?.setData(platformsToGeoJSON(shownRoutes))
       if (shownRoutes.length > 0) map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID)?.setData(withCasing(linesToGeoJSON(shownRoutes, map.getZoom())))
       const shared = sharedStationsToGeoJSON(shownRoutes, map.getZoom())
@@ -601,17 +606,13 @@ export function MapView({
           'icon-ignore-placement': true,
         },
       })
+      // One dot per stop from STOP_MIN_ZOOM on, striped in the colours of the lines serving the station.
       map.addLayer({
         id: STOP_ALL_LAYER_ID,
-        type: 'circle',
+        type: 'symbol',
         source: STOP_SOURCE_ID,
         minzoom: STOP_MIN_ZOOM,
-        paint: {
-          'circle-radius': 4,
-          'circle-color': '#ffffff',
-          'circle-stroke-color': ['get', 'colour'],
-          'circle-stroke-width': 2,
-        },
+        layout: { 'icon-image': ['get', 'image'], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
       })
       // Names are set on the first stop of each name only, so a station is named once.
       map.addLayer({

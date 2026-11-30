@@ -6,7 +6,7 @@ const HEIGHT = 16
 const PIXEL_RATIO = 2
 const BORDER = 4
 // The width of one diagonal stripe, in image pixels.
-const STRIPE = 4
+const STRIPE = 8
 // How far the stripes reach past the shape, so the rotated bands cover all of it.
 const REACH = WIDTH + HEIGHT
 

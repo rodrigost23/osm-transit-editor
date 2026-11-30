@@ -1,12 +1,62 @@
 import type * as maplibregl from 'maplibre-gl'
+import { dotImageName } from '@/core/data/geojson'
 
-// The width of one stripe, in image pixels, at the pixel ratio below.
-const STRIPE = 6
+// The width of one stripe, in image pixels, at the pixel ratio below: 4 CSS pixels, so a 4 px line shows each colour.
+const STRIPE = 8
 const PIXEL_RATIO = 2
 
 /** The name of the image of diagonal stripes in the given colours, in order. */
 export function stripeImageName(colours: readonly string[]): string {
   return `stripe-${colours.join('-')}`
+}
+
+/** Paints diagonal bands of the colours, one band per colour, repeated, across a square of the given size. */
+function paintStripes(context: CanvasRenderingContext2D, colours: readonly string[], stripe: number, size: number): void {
+  const cycle = stripe * colours.length
+  // Each band is the strip between two lines of constant x + y, cut across the whole square.
+  const reach = size * 4
+  for (let start = -2 * size; start < 2 * size; start += cycle) {
+    colours.forEach((colour, index) => {
+      const a = start + index * stripe
+      const b = a + stripe
+      context.fillStyle = colour
+      context.beginPath()
+      context.moveTo(a + reach, -reach)
+      context.lineTo(b + reach, -reach)
+      context.lineTo(b - reach, reach)
+      context.lineTo(a - reach, reach)
+      context.closePath()
+      context.fill()
+    })
+  }
+}
+
+// A station dot: 20 image pixels, 10 CSS pixels across, with a white centre so the stripes read as a ring.
+const DOT_SIZE = 20
+const DOT_INNER = 6
+
+/** Adds a dot striped in the colours of the lines serving a station, to the map, once. */
+export function ensureDotImage(map: maplibregl.Map, colours: readonly string[]): string {
+  const name = dotImageName(colours)
+  if (map.hasImage(name) || colours.length === 0) return name
+  const canvas = document.createElement('canvas')
+  canvas.width = DOT_SIZE
+  canvas.height = DOT_SIZE
+  const context = canvas.getContext('2d')
+  if (!context) return name
+  const centre = DOT_SIZE / 2
+  context.save()
+  context.beginPath()
+  context.arc(centre, centre, centre, 0, 2 * Math.PI)
+  context.clip()
+  paintStripes(context, colours, 4, DOT_SIZE)
+  context.restore()
+  context.beginPath()
+  context.arc(centre, centre, DOT_INNER, 0, 2 * Math.PI)
+  context.fillStyle = '#ffffff'
+  context.fill()
+  map.addImage(name, context.getImageData(0, 0, DOT_SIZE, DOT_SIZE), { pixelRatio: PIXEL_RATIO })
+  return name
 }
 
 /**
@@ -25,22 +75,7 @@ export function ensureStripeImage(map: maplibregl.Map, colours: readonly string[
   canvas.height = size
   const context = canvas.getContext('2d')
   if (!context) return name
-  // Each band is the strip between two lines of constant x + y, cut across the whole tile.
-  const reach = size * 4
-  for (let start = -2 * size; start < 2 * size; start += cycle) {
-    colours.forEach((colour, index) => {
-      const a = start + index * STRIPE
-      const b = a + STRIPE
-      context.fillStyle = colour
-      context.beginPath()
-      context.moveTo(a + reach, -reach)
-      context.lineTo(b + reach, -reach)
-      context.lineTo(b - reach, reach)
-      context.lineTo(a - reach, reach)
-      context.closePath()
-      context.fill()
-    })
-  }
+  paintStripes(context, colours, STRIPE, size)
   map.addImage(name, context.getImageData(0, 0, size, size), { pixelRatio: PIXEL_RATIO })
   return name
 }
