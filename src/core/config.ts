@@ -7,9 +7,9 @@ export const config = {
   osmWebUrl: import.meta.env.VITE_OSM_WEB_URL,
   /** OAuth client id of the production application. It is public: the app is a public client with no secret. */
   osmClientId: 'y9-pRJ4xyEfCE9W7X-U8aFCc2b0ONuGAfQoUK1BnASo',
-  /** Name and version of the editor, sent as created_by on every changeset. Keep in step with package.json. */
+  /** Name and version of the editor (the version comes from package.json), sent as created_by on every changeset. */
   editorName: 'OSM Transit Editor',
-  editorVersion: '0.1.0',
+  editorVersion: import.meta.env.VITE_APP_VERSION,
   /** Scopes asked at login: read the user's preferences and upload changes (write is not used yet). */
   osmScopes: 'read_prefs write_api',
   /** Overpass mirrors, in order of preference. Used only when the OSM API cannot answer. */

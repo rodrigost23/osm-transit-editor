@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -93,6 +94,8 @@ export default defineConfig(({ mode }) => {
         ]),
       ),
       'import.meta.env.VITE_OVERPASS_URLS': JSON.stringify(overpassList.join(',')),
+      // The version in package.json, sent in the changeset's created_by tag.
+      'import.meta.env.VITE_APP_VERSION': JSON.stringify((JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version),
     },
     resolve: {
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },

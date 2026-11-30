@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changesetXml, escapeXml, relationXml } from '@/core/osm/xml'
+import { changesetXml, escapeXml, osmChangeXml } from '@/core/osm/xml'
 
 describe('escapeXml', () => {
   it('escapes markup, quotes and line breaks', () => {
@@ -16,23 +16,28 @@ describe('changesetXml', () => {
   })
 })
 
-describe('relationXml', () => {
-  it('keeps members in their order and writes the version and changeset', () => {
-    const xml = relationXml(
-      {
-        id: 42,
-        version: 7,
-        changeset: 99,
-        members: [
-          { type: 'way', ref: 3, role: '' },
-          { type: 'node', ref: 1, role: 'stop' },
-        ],
-        tags: { name: 'Linha "1"' },
-      },
-      'OSM Transit Editor 0.1.0',
+describe('osmChangeXml', () => {
+  it('modifies each relation with its members in order, its version and the changeset', () => {
+    const xml = osmChangeXml(
+      [
+        {
+          id: 42,
+          version: 7,
+          changeset: 99,
+          members: [
+            { type: 'way', ref: 3, role: '' },
+            { type: 'node', ref: 1, role: 'stop' },
+          ],
+          tags: { name: 'Linha "1"' },
+        },
+        { id: 43, version: 2, changeset: 99, members: [], tags: { ref: '2' } },
+      ],
+      'OSM Transit Editor/0.1.0',
     )
-    expect(xml).toContain('<osm version="0.6" generator="OSM Transit Editor 0.1.0">')
+    expect(xml).toContain('<osmChange version="0.6" generator="OSM Transit Editor/0.1.0">')
+    expect(xml).toContain('<modify>')
     expect(xml).toContain('<relation id="42" version="7" changeset="99">')
+    expect(xml).toContain('<relation id="43" version="2" changeset="99">')
     expect(xml.indexOf('ref="3"')).toBeLessThan(xml.indexOf('ref="1"'))
     expect(xml).toContain('<member type="node" ref="1" role="stop"/>')
     expect(xml).toContain('<tag k="name" v="Linha &quot;1&quot;"/>')

@@ -39,18 +39,23 @@ export interface RelationBody {
   tags: Record<string, string>
 }
 
-/** The body of PUT /api/0.6/relation/{id}. Members are written back unchanged. */
-export function relationXml(relation: RelationBody, generator: string): string {
-  const members = relation.members.map(
-    (member) => `    <member type="${escapeXml(member.type)}" ref="${member.ref}" role="${escapeXml(member.role)}"/>`,
-  )
+function relationElement(relation: RelationBody): string[] {
+  return [
+    `    <relation id="${relation.id}" version="${relation.version}" changeset="${relation.changeset}">`,
+    ...relation.members.map((member) => `      <member type="${escapeXml(member.type)}" ref="${member.ref}" role="${escapeXml(member.role)}"/>`),
+    ...tagLines(relation.tags, '      '),
+    '    </relation>',
+  ]
+}
+
+/** The body of POST /api/0.6/changeset/{id}/upload: every relation is modified, with its members written back unchanged. */
+export function osmChangeXml(relations: RelationBody[], generator: string): string {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    `<osm version="0.6" generator="${escapeXml(generator)}">`,
-    `  <relation id="${relation.id}" version="${relation.version}" changeset="${relation.changeset}">`,
-    ...members,
-    ...tagLines(relation.tags, '    '),
-    '  </relation>',
-    '</osm>',
+    `<osmChange version="0.6" generator="${escapeXml(generator)}">`,
+    '  <modify>',
+    ...relations.flatMap(relationElement),
+    '  </modify>',
+    '</osmChange>',
   ].join('\n')
 }

@@ -1,6 +1,6 @@
 // Uploads a tag change to one relation: opens a changeset, checks the relation is unchanged, writes it, and always closes the changeset.
 import { tagsEqual } from './tags'
-import { changesetXml, relationXml, type RelationMember } from './xml'
+import { changesetXml, osmChangeXml, type RelationBody, type RelationMember } from './xml'
 
 /** A failed call to the OSM API. The message is safe to show; the token is never part of it. */
 export class OsmWriteError extends Error {
@@ -32,15 +32,22 @@ export interface RelationEdit {
   baseTags: Record<string, string>
   /** The full tag set to save. */
   tags: Record<string, string>
+}
+
+export interface UploadRequest {
+  edits: RelationEdit[]
   comment: string
   source: string
-  /** Sent as the changeset's created_by tag, for example "OSM Transit Editor 0.1.0". */
+  /** Sent as the changeset's created_by tag, for example "OSM Transit Editor/0.1.0". */
   createdBy: string
+  /** The address of the app, sent as the changeset's host tag. */
+  host: string
 }
 
 export interface UploadResult {
   changesetId: number
-  version: number
+  /** The new version of each relation that was saved. */
+  versions: Record<number, number>
   /** True when the change was saved but the changeset could not be closed. It closes on its own later. */
   closeFailed: boolean
 }
@@ -89,51 +96,59 @@ export async function createChangeset(apiUrl: string, token: string, tags: Recor
   return id
 }
 
-/** Writes the relation inside the changeset and returns its new version. */
-export async function updateRelation(
+/** Uploads all the changes of a changeset at once, so either every relation is saved or none. Returns the new versions. */
+export async function uploadChanges(
   apiUrl: string,
   token: string,
-  relation: { id: number; version: number; changeset: number; members: RelationMember[]; tags: Record<string, string> },
+  changesetId: number,
+  relations: RelationBody[],
   createdBy: string,
   fetchImpl: Fetcher = fetch,
-): Promise<number> {
-  const body = relationXml(relation, createdBy)
-  const text = await request(fetchImpl, token, 'PUT', new URL(`/api/0.6/relation/${relation.id}`, apiUrl).href, body)
-  const version = Number(text.trim())
-  if (!Number.isInteger(version) || version <= 0) throw new OsmWriteError(0, 'OpenStreetMap did not return a version.')
-  return version
+): Promise<Record<number, number>> {
+  const url = new URL(`/api/0.6/changeset/${changesetId}/upload`, apiUrl).href
+  const text = await request(fetchImpl, token, 'POST', url, osmChangeXml(relations, createdBy))
+  const versions: Record<number, number> = {}
+  for (const element of text.matchAll(/<relation\s[^>]*>/g)) {
+    const id = Number(/old_id="(\d+)"/.exec(element[0])?.[1])
+    const version = Number(/new_version="(\d+)"/.exec(element[0])?.[1])
+    if (Number.isInteger(id) && Number.isInteger(version)) versions[id] = version
+  }
+  for (const relation of relations) {
+    if (versions[relation.id] === undefined) throw new OsmWriteError(0, `OpenStreetMap did not confirm relation ${relation.id}.`)
+  }
+  return versions
 }
 
 export async function closeChangeset(apiUrl: string, token: string, id: number, fetchImpl: Fetcher = fetch): Promise<void> {
   await request(fetchImpl, token, 'PUT', new URL(`/api/0.6/changeset/${id}/close`, apiUrl).href)
 }
 
-/** The tags of every changeset: the comment, the optional source, and created_by. */
-export function changesetTags(comment: string, source: string, createdBy: string): Record<string, string> {
+/** The tags of every changeset: the comment, the optional source, created_by and the app's address as host. */
+export function changesetTags(comment: string, source: string, createdBy: string, host: string): Record<string, string> {
   const tags: Record<string, string> = { comment: comment.trim(), created_by: createdBy }
+  if (host !== '') tags.host = host
   if (source.trim() !== '') tags.source = source.trim()
   return tags
 }
 
 /**
- * Saves the tag change. Nothing is sent before the caller asks for it. The changeset is always closed,
- * including after an error. A relation that changed since the editor loaded it is not written (ConflictError).
+ * Saves the tag changes of one or more relations in one changeset. Nothing is sent before the caller asks for it.
+ * The changeset is always closed, including after an error. A relation that changed since the editor loaded it
+ * is not written (ConflictError), and then none of the relations is.
  */
-export async function uploadRelationTags(apiUrl: string, token: string, edit: RelationEdit, fetchImpl: Fetcher = fetch): Promise<UploadResult> {
-  const changesetId = await createChangeset(apiUrl, token, changesetTags(edit.comment, edit.source, edit.createdBy), fetchImpl)
-  let version: number
+export async function uploadRelationEdits(apiUrl: string, token: string, request: UploadRequest, fetchImpl: Fetcher = fetch): Promise<UploadResult> {
+  const changesetId = await createChangeset(apiUrl, token, changesetTags(request.comment, request.source, request.createdBy, request.host), fetchImpl)
+  let versions: Record<number, number>
   try {
-    const current = await fetchCurrentRelation(apiUrl, token, edit.relationId, fetchImpl)
-    if (!tagsEqual(current.tags, edit.baseTags)) {
-      throw new ConflictError('The route changed on OpenStreetMap after it was loaded. Nothing was saved.')
+    const bodies: RelationBody[] = []
+    for (const edit of request.edits) {
+      const current = await fetchCurrentRelation(apiUrl, token, edit.relationId, fetchImpl)
+      if (!tagsEqual(current.tags, edit.baseTags)) {
+        throw new ConflictError(`Relation ${edit.relationId} changed on OpenStreetMap after it was loaded. Nothing was saved.`)
+      }
+      bodies.push({ id: edit.relationId, version: current.version, changeset: changesetId, members: current.members, tags: edit.tags })
     }
-    version = await updateRelation(
-      apiUrl,
-      token,
-      { id: edit.relationId, version: current.version, changeset: changesetId, members: current.members, tags: edit.tags },
-      edit.createdBy,
-      fetchImpl,
-    )
+    versions = await uploadChanges(apiUrl, token, changesetId, bodies, request.createdBy, fetchImpl)
   } catch (failure) {
     await closeChangeset(apiUrl, token, changesetId, fetchImpl).catch(() => undefined)
     throw failure
@@ -142,7 +157,7 @@ export async function uploadRelationTags(apiUrl: string, token: string, edit: Re
     () => false,
     () => true,
   )
-  return { changesetId, version, closeFailed }
+  return { changesetId, versions, closeFailed }
 }
 
 /** Pages that show a changeset, for checking it and reverting it. Only the OSM page is known to be reachable from here. */

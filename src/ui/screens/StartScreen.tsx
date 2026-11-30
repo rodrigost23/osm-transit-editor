@@ -10,6 +10,8 @@ import { viewToReturnTo } from '@/core/map/return-view'
 import { MapView, type MapTarget } from '@/ui/map/MapView'
 import { LinePanel } from '@/ui/map/LinePanel'
 import { RouteTagsPanel } from '@/ui/map/RouteTagsPanel'
+import { EditBar } from '@/ui/edits/EditBar'
+import { useDrafts } from '@/ui/edits/useDrafts'
 import { displayLineName } from '@/ui/format'
 import { StationPanel } from '@/ui/map/StationPanel'
 import { Panel } from '@/ui/components/Panel'
@@ -53,7 +55,10 @@ export function StartScreen() {
   const lines = groupLines(visible).map((group) => [lineHeader(group[0]), ...group.slice(1)])
   const modes = groupByMode(lines)
   const reloadRef = useRef<() => void>(() => {})
-  const cacheRef = useRef<(id: number, tags: Record<string, string>) => Promise<void>>(() => Promise.resolve())
+  const cacheRef = useRef<(id: number, tags: Record<string, string>, persist: boolean) => Promise<void>>(() => Promise.resolve())
+  // Pending tag edits. Each one is drawn on the map and in the lists as soon as it is made.
+  const drafts = useDrafts((id, tags) => void cacheRef.current(id, tags, false))
+  const draftRef = useRef(drafts.view)
   const viewRef = useRef<() => MapPosition | null>(() => null)
   // The id of the selected line, mirrored for the map's click handler. The view from when the line was opened.
   const selectedIdRef = useRef<number | null>(null)
@@ -61,6 +66,29 @@ export function StartScreen() {
   // The station named in the link, kept until its line is loaded.
   const pendingStation = useRef<string | null>(parseSelection(window.location.hash).station)
   const listOpen = resultsOpen && results !== null
+
+  // Ctrl+Z and Ctrl+Shift+Z undo and redo edits, except inside a text field, where they edit the text.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return
+      const target = event.target
+      if (target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return
+      event.preventDefault()
+      if (event.shiftKey) drafts.redo()
+      else drafts.undo()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [drafts])
+
+  // Leaving the page with edits that were not uploaded asks first. The edits are kept in the browser either way.
+  const hasPending = drafts.pending.length > 0
+  useEffect(() => {
+    if (!hasPending) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [hasPending])
 
   // A click anywhere outside the search field closes its results.
   useEffect(() => {
@@ -199,6 +227,7 @@ export function StartScreen() {
         setVisible={setVisible}
         reloadRef={reloadRef}
         cacheRef={cacheRef}
+        draftRef={draftRef}
         viewRef={viewRef}
         hiddenModes={hiddenModes}
         setModesOnMap={setModesOnMap}
@@ -208,10 +237,16 @@ export function StartScreen() {
       {selectedRoute && (
         <RouteTagsPanel
           line={selectedRoute}
-          onSaved={(id, tags) => void cacheRef.current(id, tags)}
-          onReload={() => reloadRef.current()}
+          onEdit={drafts.edit}
         />
       )}
+      <EditBar
+        drafts={drafts}
+        onUploaded={(changes) => {
+          for (const change of changes) void cacheRef.current(change.relationId, change.tags, true)
+        }}
+        onReload={() => reloadRef.current()}
+      />
       {selectedRoute ? (
         <LinePanel
           line={selectedRoute}

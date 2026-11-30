@@ -7,8 +7,8 @@ import {
   createChangeset,
   fetchCurrentRelation,
   OsmWriteError,
-  uploadRelationTags,
-  type RelationEdit,
+  uploadRelationEdits,
+  type UploadRequest,
 } from '@/core/osm/upload'
 
 const API = 'https://api.example.test'
@@ -55,41 +55,64 @@ const relationJson = (version: number, tags: Record<string, string>) =>
     { status: 200 },
   )
 
-const edit: RelationEdit = {
-  relationId: 42,
-  baseTags: { name: 'A' },
-  tags: { name: 'B' },
+const request: UploadRequest = {
+  edits: [{ relationId: 42, baseTags: { name: 'A' }, tags: { name: 'B' } }],
   comment: 'Rename route',
   source: 'survey',
-  createdBy: 'OSM Transit Editor 0.1.0',
+  createdBy: 'OSM Transit Editor/0.1.0',
+  host: 'https://app.test/',
 }
 
-describe('uploadRelationTags', () => {
-  it('opens, writes the fresh relation with the changeset, and closes the changeset', async () => {
+const diffResult = '<diffResult><relation old_id="42" new_id="42" new_version="8"/></diffResult>'
+
+describe('uploadRelationEdits', () => {
+  it('opens, uploads the fresh relation in one diff with the changeset, and closes the changeset', async () => {
     const { calls, fetchImpl } = fakeOsm({
       'PUT /api/0.6/changeset/create': () => new Response('555\n'),
       'GET /api/0.6/relation/42.json': () => relationJson(7, { name: 'A' }),
-      'PUT /api/0.6/relation/42': () => new Response('8'),
+      'POST /api/0.6/changeset/555/upload': () => new Response(diffResult),
       'PUT /api/0.6/changeset/555/close': () => new Response(''),
     })
 
-    const result = await uploadRelationTags(API, TOKEN, edit, fetchImpl)
+    const result = await uploadRelationEdits(API, TOKEN, request, fetchImpl)
 
-    expect(result).toEqual({ changesetId: 555, version: 8, closeFailed: false })
+    expect(result).toEqual({ changesetId: 555, versions: { 42: 8 }, closeFailed: false })
     expect(calls.map((call) => `${call.method} ${call.url.replace(API, '')}`)).toEqual([
       'PUT /api/0.6/changeset/create',
       'GET /api/0.6/relation/42.json',
-      'PUT /api/0.6/relation/42',
+      'POST /api/0.6/changeset/555/upload',
       'PUT /api/0.6/changeset/555/close',
     ])
     expect(calls.every((call) => call.auth === `Bearer ${TOKEN}`)).toBe(true)
     expect(calls[0].body).toContain('<tag k="comment" v="Rename route"/>')
-    expect(calls[0].body).toContain('<tag k="created_by" v="OSM Transit Editor 0.1.0"/>')
+    expect(calls[0].body).toContain('<tag k="created_by" v="OSM Transit Editor/0.1.0"/>')
+    expect(calls[0].body).toContain('<tag k="host" v="https://app.test/"/>')
     expect(calls[0].body).toContain('<tag k="source" v="survey"/>')
     const body = calls[2].body ?? ''
     expect(body).toContain('<relation id="42" version="7" changeset="555">')
     expect(body).toContain('<member type="way" ref="5" role=""/>')
     expect(body).toContain('<tag k="name" v="B"/>')
+  })
+
+  it('saves several relations in one changeset', async () => {
+    const { calls, fetchImpl } = fakeOsm({
+      'PUT /api/0.6/changeset/create': () => new Response('555'),
+      'GET /api/0.6/relation/42.json': () => relationJson(7, { name: 'A' }),
+      'GET /api/0.6/relation/43.json': () =>
+        new Response(JSON.stringify({ elements: [{ type: 'relation', id: 43, version: 2, tags: { ref: '1' }, members: [] }] })),
+      'POST /api/0.6/changeset/555/upload': () =>
+        new Response('<diffResult><relation old_id="42" new_id="42" new_version="8"/><relation old_id="43" new_id="43" new_version="3"/></diffResult>'),
+      'PUT /api/0.6/changeset/555/close': () => new Response(''),
+    })
+    const two: UploadRequest = {
+      ...request,
+      edits: [...request.edits, { relationId: 43, baseTags: { ref: '1' }, tags: { ref: '2' } }],
+    }
+
+    const result = await uploadRelationEdits(API, TOKEN, two, fetchImpl)
+
+    expect(result.versions).toEqual({ 42: 8, 43: 3 })
+    expect(calls.filter((call) => call.url.endsWith('/upload'))).toHaveLength(1)
   })
 
   it('refuses when the server tags changed since the editor loaded, and still closes the changeset', async () => {
@@ -99,20 +122,20 @@ describe('uploadRelationTags', () => {
       'PUT /api/0.6/changeset/555/close': () => new Response(''),
     })
 
-    await expect(uploadRelationTags(API, TOKEN, edit, fetchImpl)).rejects.toBeInstanceOf(ConflictError)
-    expect(calls.some((call) => call.method === 'PUT' && call.url.endsWith('/relation/42'))).toBe(false)
+    await expect(uploadRelationEdits(API, TOKEN, request, fetchImpl)).rejects.toBeInstanceOf(ConflictError)
+    expect(calls.some((call) => call.url.endsWith('/upload'))).toBe(false)
     expect(calls.at(-1)?.url).toContain('/changeset/555/close')
   })
 
-  it('maps a 409 from the write to a conflict and closes the changeset', async () => {
+  it('maps a 409 from the upload to a conflict and closes the changeset', async () => {
     const { calls, fetchImpl } = fakeOsm({
       'PUT /api/0.6/changeset/create': () => new Response('555'),
       'GET /api/0.6/relation/42.json': () => relationJson(7, { name: 'A' }),
-      'PUT /api/0.6/relation/42': () => new Response('Version mismatch', { status: 409 }),
+      'POST /api/0.6/changeset/555/upload': () => new Response('Version mismatch', { status: 409 }),
       'PUT /api/0.6/changeset/555/close': () => new Response(''),
     })
 
-    const failure = await uploadRelationTags(API, TOKEN, edit, fetchImpl).catch((error: unknown) => error)
+    const failure = await uploadRelationEdits(API, TOKEN, request, fetchImpl).catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(ConflictError)
     expect(calls.at(-1)?.url).toContain('/changeset/555/close')
   })
@@ -121,32 +144,42 @@ describe('uploadRelationTags', () => {
     const { calls, fetchImpl } = fakeOsm({
       'PUT /api/0.6/changeset/create': () => new Response('555'),
       'GET /api/0.6/relation/42.json': () => relationJson(7, { name: 'A' }),
-      'PUT /api/0.6/relation/42': () => new Response('<osm>bad tag</osm>', { status: 400 }),
+      'POST /api/0.6/changeset/555/upload': () => new Response('<osm>bad tag</osm>', { status: 400 }),
       'PUT /api/0.6/changeset/555/close': () => new Response(''),
     })
 
-    const failure = await uploadRelationTags(API, TOKEN, edit, fetchImpl).catch((error: unknown) => error)
+    const failure = await uploadRelationEdits(API, TOKEN, request, fetchImpl).catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(OsmWriteError)
     expect((failure as OsmWriteError).status).toBe(400)
     expect((failure as OsmWriteError).message).toContain('bad tag')
     expect(calls.at(-1)?.url).toContain('/changeset/555/close')
   })
 
+  it('fails when OpenStreetMap does not confirm a relation', async () => {
+    const { fetchImpl } = fakeOsm({
+      'PUT /api/0.6/changeset/create': () => new Response('555'),
+      'GET /api/0.6/relation/42.json': () => relationJson(7, { name: 'A' }),
+      'POST /api/0.6/changeset/555/upload': () => new Response('<diffResult/>'),
+      'PUT /api/0.6/changeset/555/close': () => new Response(''),
+    })
+    await expect(uploadRelationEdits(API, TOKEN, request, fetchImpl)).rejects.toThrow('did not confirm relation 42')
+  })
+
   it('reports a changeset that could not be closed after a saved change', async () => {
     const { fetchImpl } = fakeOsm({
       'PUT /api/0.6/changeset/create': () => new Response('555'),
       'GET /api/0.6/relation/42.json': () => relationJson(7, { name: 'A' }),
-      'PUT /api/0.6/relation/42': () => new Response('8'),
+      'POST /api/0.6/changeset/555/upload': () => new Response(diffResult),
       'PUT /api/0.6/changeset/555/close': () => new Response('', { status: 500 }),
     })
 
-    await expect(uploadRelationTags(API, TOKEN, edit, fetchImpl)).resolves.toEqual({ changesetId: 555, version: 8, closeFailed: true })
+    await expect(uploadRelationEdits(API, TOKEN, request, fetchImpl)).resolves.toEqual({ changesetId: 555, versions: { 42: 8 }, closeFailed: true })
   })
 
   it('sends nothing more when the changeset cannot be opened', async () => {
     const { calls, fetchImpl } = fakeOsm({ 'PUT /api/0.6/changeset/create': () => new Response('denied', { status: 403 }) })
 
-    await expect(uploadRelationTags(API, TOKEN, edit, fetchImpl)).rejects.toThrow(/does not allow/)
+    await expect(uploadRelationEdits(API, TOKEN, request, fetchImpl)).rejects.toThrow(/does not allow/)
     expect(calls).toHaveLength(1)
   })
 })
@@ -176,8 +209,13 @@ describe('upload helpers', () => {
   })
 
   it('omits an empty source and trims the comment', () => {
-    expect(changesetTags(' Fix ', '  ', 'Editor 1')).toEqual({ comment: 'Fix', created_by: 'Editor 1' })
-    expect(changesetTags('Fix', 'survey', 'Editor 1')).toEqual({ comment: 'Fix', created_by: 'Editor 1', source: 'survey' })
+    expect(changesetTags(' Fix ', '  ', 'Editor 1', '')).toEqual({ comment: 'Fix', created_by: 'Editor 1' })
+    expect(changesetTags('Fix', 'survey', 'Editor 1', 'https://app.test/')).toEqual({
+      comment: 'Fix',
+      created_by: 'Editor 1',
+      host: 'https://app.test/',
+      source: 'survey',
+    })
   })
 
   it('links to the changeset pages', () => {

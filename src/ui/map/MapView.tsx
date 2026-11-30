@@ -21,6 +21,7 @@ import { formatHash, parseHash, parseSelection, type MapPosition } from '@/core/
 import { cameraPadding, NO_PADDING } from '@/core/map/padding'
 import { LOCATE_TIMEOUT_MS, LOCATE_ZOOM, locateErrorMessage } from '@/core/map/locate'
 import { baseStyleUrl } from './base-style'
+import type { DraftView } from '@/ui/edits/useDrafts'
 import { ensurePillImage } from './station-pill'
 import { casingColour, needsCasing } from '@/ui/colour'
 import {
@@ -154,8 +155,10 @@ interface MapViewProps {
   setVisible: Dispatch<SetStateAction<RouteSource[]>>
   /** Set by the map to reload the visible area. The panel calls it from its own button. */
   reloadRef: { current: () => void }
-  /** Applies the saved tags of a route to the map, the lists and the cached copy. */
-  cacheRef: { current: (id: number, tags: Record<string, string>) => Promise<void> }
+  /** Shows the tags of a route on the map and in the lists. With `persist`, they also go to the cached copy (after an upload). */
+  cacheRef: { current: (id: number, tags: Record<string, string>, persist: boolean) => Promise<void> }
+  /** The pending edits: their tags replace the loaded ones, and edits the server outdated are dropped. */
+  draftRef: { current: DraftView }
   /** Set by the map to read its current view, the one to return to when a line is closed. */
   viewRef: { current: () => MapPosition | null }
   /** The transport modes (route tag values) the user has switched off. */
@@ -176,6 +179,7 @@ export function MapView({
   setVisible,
   reloadRef,
   cacheRef,
+  draftRef,
   viewRef,
   hiddenModes,
   setModesOnMap,
@@ -224,6 +228,13 @@ export function MapView({
     let controller: AbortController | undefined
     const drawn = new RouteChangeTracker()
     const seen = new Map<number, RouteSource>()
+    // A route loaded from the server shows its pending edits. If the server's tags are not what the edits started from, the edits are dropped.
+    const adopt = (route: RouteSource): RouteSource => {
+      const view = draftRef.current
+      if (view.serverChanged(route.id, route.tags)) return route
+      const pending = view.tags(route.id)
+      return pending ? { ...route, tags: pending } : route
+    }
     // The routes last drawn, so the stations can move with their lanes when the zoom changes.
     let shownRoutes: RouteSource[] = []
     // The routes whose mode is not switched off. Only these are drawn and listed.
@@ -284,7 +295,7 @@ export function MapView({
           let added = false
           for (const route of saved ?? []) {
             if (seen.has(route.id)) continue
-            seen.set(route.id, route)
+            seen.set(route.id, adopt(route))
             added = true
           }
           if (added) setKnown([...seen.values()])
@@ -308,7 +319,7 @@ export function MapView({
         // Routes are drawn as parts of the view arrive, and again when all of it has.
         // Only a change in the set of routes reaches the map, so the lines do not flicker on every response.
         const draw = (routes: RouteSource[]) => {
-          for (const route of routes) seen.set(route.id, route)
+          for (const route of routes) seen.set(route.id, adopt(route))
           setKnown([...seen.values()])
           const next = drawn.next(routes.filter(shownMode))
           if (next) show(routes, next)
@@ -346,7 +357,7 @@ export function MapView({
     }
     retry.current = () => void loadLines()
     reloadRef.current = () => void loadLines(true)
-    cacheRef.current = (id, tags) => {
+    cacheRef.current = (id, tags, persist) => {
       const route = seen.get(id)
       if (route) {
         seen.set(id, { ...route, tags })
@@ -355,7 +366,7 @@ export function MapView({
         const next = drawn.next(routes.filter(shownMode))
         if (next) show(routes, next)
       }
-      return loader.updateRouteTags(id, tags)
+      return persist ? loader.updateRouteTags(id, tags) : Promise.resolve()
     }
     viewRef.current = () => {
       const centre = map.getCenter()
@@ -379,7 +390,7 @@ export function MapView({
       loader
         .route(requestedLine, lineRequest.signal)
         .then((route) => {
-          seen.set(route.id, route)
+          seen.set(route.id, adopt(route))
           setKnown([...seen.values()])
           setSelectedId(route.id)
         })
@@ -647,7 +658,7 @@ export function MapView({
       marker?.remove()
       map.remove()
     }
-  }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef, cacheRef, viewRef, setModesOnMap, setLoading])
+  }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef, cacheRef, draftRef, viewRef, setModesOnMap, setLoading])
 
   // A place or line chosen in the search moves the map there. The map then loads the lines of the new view.
   useEffect(() => {
