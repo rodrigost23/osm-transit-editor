@@ -2,6 +2,7 @@ import { Button } from '@/ui/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/ui/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { useOsmAccount } from './useOsmAccount'
+import { Alert, AlertDescription } from '@/ui/components/ui/alert'
 
 // A small chip at the top right, beside the map's zoom control. Logged out, the chip itself starts the login.
 // Logged in, it shows the display name and its menu offers log out.
@@ -23,9 +24,9 @@ export function AccountChip() {
           <span className="truncate">{checking ? 'Checking…' : 'Log in'}</span>
         </Button>
         {error && (
-          <p role="alert" className="max-w-64 rounded-md bg-surface px-2 py-1 text-right text-caption text-danger shadow-popover">
-            {error}
-          </p>
+          <Alert variant="destructive" className="max-w-64 px-2 py-1 text-right">
+            <AlertDescription className="text-caption text-danger">{error}</AlertDescription>
+          </Alert>
         )}
       </div>
     )

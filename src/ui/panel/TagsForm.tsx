@@ -8,6 +8,7 @@ import { Button } from '@/ui/components/ui/button'
 import { inputClass } from '@/ui/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/ui/select'
 import { cn } from '@/lib/utils'
+import { Label } from '@/ui/components/ui/label'
 
 // Radix Select items cannot be empty strings, so the empty choice uses a sentinel.
 const NO_VALUE = '__none__'
@@ -98,10 +99,10 @@ export function TagsForm({ id, tags: current, base, set, loggedIn, label, onEdit
     const changed = base !== undefined && (was ?? '') !== value
     return (
       <div key={field.key} className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-2">
-        <label htmlFor={id} className="text-[12px] leading-4 font-semibold text-ink-muted" title={field.key}>
+        <Label htmlFor={id} className="text-[12px] leading-4 font-semibold text-ink-muted" title={field.key}>
           {field.label}
           {field.required && <span className="text-danger"> *</span>}
-        </label>
+        </Label>
         {field.kind === 'select' ? (
           <Select value={value || NO_VALUE} onValueChange={(next) => setField(field.key, next === NO_VALUE ? '' : next)}>
             <SelectTrigger id={id} className={cn(inputClass, 'ui-code', changed && 'border-dashed border-warning bg-warning-tint')}>
