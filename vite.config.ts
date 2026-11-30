@@ -24,6 +24,10 @@ const overpassDefault = [
 // OpenFreeMap only draws the basemap (see src/ui/map/base-style.ts).
 const basemapOrigin = 'https://tiles.openfreemap.org'
 
+// Wikidata names a network's logo and Wikimedia Commons serves it (see src/core/data/logos.ts).
+const wikidataOrigin = 'https://www.wikidata.org'
+const logoImageOrigins = ['https://commons.wikimedia.org', 'https://upload.wikimedia.org']
+
 // Builds the Content Security Policy, with connect-src limited to the
 // configured endpoints. Applied to production builds only, because the Vite
 // dev server injects inline scripts.
@@ -31,6 +35,7 @@ function contentSecurityPolicy(endpoints: Record<EndpointKey, string>, overpassU
   const connectSrc = new Set([
     "'self'",
     basemapOrigin,
+    wikidataOrigin,
     ...Object.values(endpoints).map((url) => new URL(url).origin),
     ...overpassUrls.map((url) => new URL(url).origin),
   ])
@@ -39,7 +44,7 @@ function contentSecurityPolicy(endpoints: Record<EndpointKey, string>, overpassU
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    "img-src 'self' data: blob:",
+    `img-src 'self' data: blob: ${logoImageOrigins.join(' ')}`,
     "worker-src 'self' blob:",
     `connect-src ${[...connectSrc].join(' ')}`,
   ].join('; ')

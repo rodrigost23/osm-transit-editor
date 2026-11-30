@@ -12,7 +12,7 @@ export function lineColour(route: RouteSource): string {
 }
 
 /** Tags a route master can give its line. Each one wins over the route's own tag when the master has it. */
-const MASTER_TAGS = ['name', 'ref', 'colour', 'network', 'operator'] as const
+const MASTER_TAGS = ['name', 'ref', 'colour', 'network', 'network:wikidata', 'operator'] as const
 
 /**
  * The route as its line is shown: when the route has a route_master, the master's name, ref,

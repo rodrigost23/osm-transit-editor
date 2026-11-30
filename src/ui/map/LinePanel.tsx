@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { Button } from '@/ui/components/ui/button'
 import { Panel } from '@/ui/components/Panel'
 import { LineBadge } from '@/ui/components/LineBadge'
+import { NetworkLogo } from '@/ui/components/NetworkLogo'
 import { ModeIcon } from '@/ui/components/ModeIcon'
 import { cn } from '@/lib/utils'
 
@@ -56,6 +57,7 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
             <span>{modeLabel(current)}</span>
           </p>
         </div>
+        <NetworkLogo tags={header.tags} size={20} className="mt-1 flex-none object-contain" />
         <Button variant="ghost" size="sm" onClick={onBack}>
           ← Lines
         </Button>

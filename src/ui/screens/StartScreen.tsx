@@ -13,6 +13,7 @@ import { displayLineName } from '@/ui/format'
 import { StationPanel } from '@/ui/map/StationPanel'
 import { Panel } from '@/ui/components/Panel'
 import { LineBadge } from '@/ui/components/LineBadge'
+import { NetworkLogo } from '@/ui/components/NetworkLogo'
 import { ModeIcon } from '@/ui/components/ModeIcon'
 import { Button } from '@/ui/components/ui/button'
 
@@ -337,6 +338,7 @@ export function StartScreen() {
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[13px] leading-5 font-semibold">{displayLineName(group[0])}</span>
                           <span className="flex min-w-0 items-center gap-1 text-caption leading-4 text-ink-subtle">
+                            <NetworkLogo tags={lineHeader(group[0]).tags} size={14} className="mr-0.5 flex-none object-contain" />
                             <ModeIcon mode={group[0].tags.route ?? ''} className="flex-none" />
                             <span className="truncate">{modeLabel(group[0])}</span>
                           </span>
