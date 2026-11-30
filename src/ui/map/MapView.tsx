@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+import { Button } from '@/ui/components/ui/button'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { config } from '@/core/config'
 import { resolveColour } from '@/core/data/colour'
@@ -790,9 +791,9 @@ export function MapView({
       {loadError && (
         <div className="map-notice" role="alert">
           <span>{loadError}</span>
-          <button type="button" onClick={() => retry.current()}>
+          <Button variant="neutral" size="sm" onClick={() => retry.current()}>
             Try again
-          </button>
+          </Button>
         </div>
       )}
     </>

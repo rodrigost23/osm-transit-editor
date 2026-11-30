@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Button } from '@/ui/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useOsmAccount } from './useOsmAccount'
 
@@ -34,15 +35,14 @@ export function AccountChip() {
     const checking = account.status === 'checking'
     return (
       <div className="absolute top-3 right-14 z-10 flex max-w-[calc(100vw-80px)] flex-col items-end gap-1">
-        <button
-          type="button"
+        <Button
           disabled={checking}
           onClick={() => void login()}
-          className={chipClass}
+          className={cn(chipClass, 'rounded-full')}
         >
           <span aria-hidden className="size-2.5 flex-none rounded-full bg-ink-subtle" />
           <span className="truncate">{checking ? 'Checking…' : 'Log in'}</span>
-        </button>
+        </Button>
         {error && (
           <p role="alert" className="max-w-64 rounded-md bg-surface px-2 py-1 text-right text-caption text-danger shadow-popover">
             {error}
@@ -54,19 +54,18 @@ export function AccountChip() {
 
   return (
     <div ref={rootRef} className="absolute top-3 right-14 z-10 max-w-[calc(100vw-80px)]">
-      <button
-        type="button"
+      <Button
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         onClick={() => setOpen((value) => !value)}
-        className={chipClass}
+        className={cn(chipClass, 'rounded-full')}
       >
         <span aria-hidden className="size-2.5 flex-none rounded-full bg-success" />
         <span className="truncate">
           <span className="sr-only">OpenStreetMap account: </span>
           {account.name ?? 'Logged in'}
         </span>
-      </button>
+      </Button>
       {menuOpen && (
         <div role="menu" className="absolute top-full right-0 mt-1 w-40 rounded-lg border border-border bg-surface p-1 shadow-popover">
           <button
