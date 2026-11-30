@@ -5,7 +5,9 @@ import { formatHash, parseSelection, type MapPosition, type Selection } from '@/
 import { viewToReturnTo } from '@/core/map/return-view'
 import { MapView, type MapTarget } from '@/ui/map/MapView'
 import { LineView } from '@/ui/panel/LineView'
-import { EditBar } from '@/ui/edits/EditBar'
+import { HistoryPill } from '@/ui/edits/HistoryPill'
+import { UploadDialog } from '@/ui/edits/UploadDialog'
+import { ChangesView } from '@/ui/panel/ChangesView'
 import { useDrafts } from '@/ui/edits/useDrafts'
 import { StationView } from '@/ui/panel/StationView'
 import { displayLineName } from '@/ui/format'
@@ -47,8 +49,12 @@ export function StartScreen() {
   const refreshItemRef = useRef<(id: number) => void>(() => {})
   // Pending tag edits. Each one is drawn on the map and in the lists as soon as it is made.
   const [changesOpen, setChangesOpen] = useState(false)
+  // Whether the review and save dialog is open.
+  const [reviewOpen, setReviewOpen] = useState(false)
   const drafts = useDrafts((id, tags) => void cacheRef.current(id, tags, false))
   const draftRef = useRef(drafts.view)
+  // Once every edit is reverted or saved, the Changes view closes, so it does not reopen on the next edit.
+  if (drafts.pending.length === 0 && changesOpen) setChangesOpen(false)
   const viewRef = useRef<() => MapPosition | null>(() => null)
   // The id of the selected line, mirrored for the map's click handler. The view from when the line was opened.
   const selectedIdRef = useRef<number | null>(null)
@@ -156,7 +162,10 @@ export function StartScreen() {
   // From the Changes panel: opens the line of a pending edit and moves the map to it.
   const goToRelation = (relationId: number) => {
     const route = known.find((candidate) => candidate.id === relationId)
-    if (route) chooseLine(lineVariants(known, route.id))
+    if (route) {
+      setChangesOpen(false)
+      chooseLine(lineVariants(known, route.id))
+    }
   }
 
   return (
@@ -179,18 +188,11 @@ export function StartScreen() {
         setLoading={setLoading}
       />
       <AccountChip />
-      <EditBar
+      <HistoryPill
         drafts={drafts}
-        onUploaded={(changes, versions) => {
-          for (const change of changes) {
-            void cacheRef.current(change.relationId, change.tags, true, versions[change.relationId])
-            refreshItemRef.current(change.relationId)
-          }
-        }}
-        onReload={() => reloadRef.current()}
-        onGoTo={goToRelation}
-        open={changesOpen}
-        onOpenChange={setChangesOpen}
+        changesOpen={view === 'changes'}
+        onToggleChanges={() => setChangesOpen((open) => !open)}
+        onSave={() => setReviewOpen(true)}
       />
       <LeftColumn
         view={view}
@@ -225,6 +227,16 @@ export function StartScreen() {
           onEdit={drafts.edit}
         />
         ) : null}
+        changes={
+          <ChangesView
+            pending={drafts.pending}
+            onBack={() => setChangesOpen(false)}
+            onGoTo={goToRelation}
+            onRevert={drafts.discard}
+            onRevertAll={drafts.discardAll}
+            onReview={() => setReviewOpen(true)}
+          />
+        }
         station={selectedRoute && selectedStop && stationIndex >= 0 ? (
         <StationView
           stop={selectedStop}
@@ -236,6 +248,29 @@ export function StartScreen() {
         />
         ) : null}
       />
+      {reviewOpen && (
+        <UploadDialog
+          changes={drafts.pending}
+          onClose={() => setReviewOpen(false)}
+          onSaved={(changes, result) => {
+            drafts.saved(changes.map((change) => change.relationId))
+            for (const change of changes) {
+              void cacheRef.current(change.relationId, change.tags, true, result.versions[change.relationId])
+              refreshItemRef.current(change.relationId)
+            }
+          }}
+          onReload={() => {
+            setReviewOpen(false)
+            reloadRef.current()
+          }}
+          onResolve={(relationId, tags, server) => {
+            // The conflicting relation restarts from the server's copy, so the kept tags are the new base.
+            const change = drafts.pending.find((candidate) => candidate.relationId === relationId)
+            drafts.discard(relationId)
+            drafts.edit(relationId, server, tags, null, change?.name ?? `Relation ${relationId}`)
+          }}
+        />
+      )}
     </>
   )
 }
