@@ -1,6 +1,7 @@
 import { resolveColour } from './colour'
 import { groupLines, lineKey } from './lines'
-import { laneOffset, sharedTrackColours, type Run } from './parallel'
+import { canonicalSign, profileParts, smoothOffsets } from './lanes'
+import { laneProfiles, type Run } from './parallel'
 
 /** A station or platform of a route, as one point. */
 export interface Stop {
@@ -276,7 +277,8 @@ export function lineColourTag(group: readonly RouteSource[]): string | undefined
 
 /**
  * The lines of the zoomed-out view: the main route of each line, one piece per way. Pieces of different lines
- * that run along one track, within a few pixels, are put in parallel lanes, LANE_SPACING pixels apart.
+ * that run along one track, within a few pixels, are put in parallel lanes, side by side, in a fixed order.
+ * A line moves between lanes along a short ramp, where its neighbours on the track change.
  */
 export function linesToGeoJSON(routes: readonly RouteSource[], zoom = 12): OverviewCollection {
   const parts: { first: RouteSource; colour: string; valid: boolean; coordinates: [number, number][] }[] = []
@@ -289,14 +291,34 @@ export function linesToGeoJSON(routes: readonly RouteSource[], zoom = 12): Overv
     }
   }
   const runs: Run[] = parts.map((part) => ({ line: lineKey(part.first), colour: part.colour, coordinates: part.coordinates }))
-  const tracks = sharedTrackColours(runs, zoom)
-  const features: OverviewFeature[] = parts.map((part, index) => {
+  // The lane of each piece along its length, in the frame where every piece is drawn from west to east.
+  const profiles = laneProfiles(runs, zoom)
+  // Where two pieces of a line meet, each looks at the lane the other is in, so the line changes lane
+  // smoothly across the joint instead of jumping.
+  const ends = new Map<string, { piece: number; offset: number }[]>()
+  const endKey = (index: number, point: [number, number]) => `${runs[index].line}|${point[0]},${point[1]}`
+  parts.forEach((part, index) => {
+    const profile = profiles[index]
+    const firstPoint = part.coordinates[0]
+    const lastPoint = part.coordinates[part.coordinates.length - 1]
+    for (const [point, offset] of [[firstPoint, profile[0]], [lastPoint, profile[profile.length - 1]]] as const) {
+      const key = endKey(index, point)
+      ends.set(key, [...(ends.get(key) ?? []), { piece: index, offset }])
+    }
+  })
+  const beyond = (index: number, point: [number, number], own: number) => {
+    const others = (ends.get(endKey(index, point)) ?? []).filter((end) => end.piece !== index)
+    return others.length === 0 ? own : others.reduce((sum, end) => sum + end.offset, 0) / others.length
+  }
+  const features: OverviewFeature[] = parts.flatMap((part, index) => {
     const first = part.first
-    const track = tracks[index]
-    const lane = Math.max(0, track.indexOf(part.colour))
-    return {
-      type: 'Feature',
-      geometry: { type: 'LineString', coordinates: part.coordinates },
+    const profile = profiles[index]
+    const sign = canonicalSign(part.coordinates, zoom)
+    const last = part.coordinates[part.coordinates.length - 1]
+    const smooth = smoothOffsets(profile, beyond(index, part.coordinates[0], profile[0]), beyond(index, last, profile[profile.length - 1]))
+    return profileParts(part.coordinates, zoom, smooth.map((offset) => offset * sign)).map((piece) => ({
+      type: 'Feature' as const,
+      geometry: { type: 'LineString' as const, coordinates: piece.coordinates },
       properties: {
         relationId: first.id,
         lineKey: lineKey(first),
@@ -305,9 +327,9 @@ export function linesToGeoJSON(routes: readonly RouteSource[], zoom = 12): Overv
         operator: first.tags.operator ?? '',
         colour: part.colour,
         colourValid: part.valid,
-        offset: laneOffset(lane, track.length),
+        offset: piece.offset,
       },
-    }
+    }))
   })
   return { type: 'FeatureCollection', features }
 }
