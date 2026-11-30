@@ -146,12 +146,23 @@ describe('stopsToGeoJSON', () => {
       route(3, '#ff0000', [stop, { ...stop, key: 'n2', lat: -22.91, lon: -43.19 }, { ...stop, key: 'n3', name: 'Uruguai' }]),
     ])
     expect(collection.features.map((feature) => feature.properties)).toEqual([
-      { name: 'Carioca', label: 'Carioca', primary: 'true', colour: '#ff0000', lines: ['||'], colours: ['#00aa00', '#ff0000'], image: 'dot-#00aa00-#ff0000' },
-      { name: 'Carioca', label: '', primary: 'false', colour: '#ff0000', lines: ['||'], colours: ['#00aa00', '#ff0000'], image: 'dot-#00aa00-#ff0000' },
+      { name: 'Carioca', label: 'Carioca', primary: 'true', colour: '#ff0000', lines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
+      { name: 'Carioca', label: '', primary: 'false', colour: '#ff0000', lines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
       { name: 'Uruguai', label: 'Uruguai', primary: 'true', colour: '#ff0000', lines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
     ])
     expect(collection.features[0].geometry).toEqual({ type: 'Point', coordinates: [-43.18, -22.9] })
     expect(collection.features[1].geometry).toEqual({ type: 'Point', coordinates: [-43.19, -22.91] })
+  })
+
+  it('colours a stop shared by two lines like the line drawn on top, and a stop on another track like its own line', () => {
+    const shared = { ...stop, key: 'n1' }
+    const other = { ...stop, key: 'n2', lat: -22.9001, lon: -43.1801 }
+    const collection = stopsToGeoJSON([route(1, '#ff0000', [shared]), route(2, '#00aa00', [shared, other])])
+    const byKey = collection.features.map((feature) => feature.properties.colours)
+    // The shared stop is in the colour of the last line drawn; the other track's stop only has its own line.
+    expect(byKey).toEqual([['#00aa00'], ['#00aa00']])
+    const apart = stopsToGeoJSON([route(1, '#ff0000', [shared]), route(2, '#00aa00', [other])])
+    expect(apart.features.map((feature) => feature.properties.colours)).toEqual([['#ff0000'], ['#00aa00']])
   })
 
   it('draws a stop shared by parallel ways once, and keeps the second way of a station', () => {
