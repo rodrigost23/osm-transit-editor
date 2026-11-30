@@ -1,14 +1,10 @@
-// The route's tag editor, on the right of the map. Every change is applied at once as an edit that can be undone.
+// The tag form shared by the line panel's Tags and Edit line sections. Every change is applied at once as an edit that can be undone.
 // Logged-out users see the tags read-only.
 import { useState } from 'react'
-import type { RouteSource } from '@/core/data/geojson'
 import { resolveColour } from '@/core/data/colour'
-import { isColourKey, joinTags, MASTER_SET, missingRequired, ROUTE_SET, splitTags, withAutoTags, type FieldSet, type RouteField } from '@/core/osm/route-fields'
+import { isColourKey, joinTags, missingRequired, splitTags, withAutoTags, type FieldSet, type RouteField } from '@/core/osm/route-fields'
 import { checkTags, entriesToTags, type TagEntry } from '@/core/osm/tags'
-import { loadToken } from '@/core/auth/storage'
-import { browserStorage } from '@/ui/auth/browser-storage'
 import { Button } from '@/ui/components/ui/button'
-import { Panel } from '@/ui/components/Panel'
 import { cn } from '@/lib/utils'
 
 interface Row extends TagEntry {
@@ -26,7 +22,7 @@ const inputClass =
   'ui-code h-8 min-w-0 w-full rounded-md border border-border bg-surface px-2 focus-visible:outline-none focus-visible:shadow-focus'
 
 /** A small square showing the colour a tag holds, so it can be checked without reading the code. */
-function ColourSwatch({ value }: { value: string }) {
+export function ColourSwatch({ value }: { value: string }) {
   const { colour, valid } = resolveColour(value)
   const empty = value.trim() === ''
   return (
@@ -40,7 +36,7 @@ function ColourSwatch({ value }: { value: string }) {
   )
 }
 
-interface TagsFormProps {
+export interface TagsFormProps {
   id: number
   tags: Record<string, string>
   set: FieldSet
@@ -54,7 +50,7 @@ interface TagsFormProps {
 /** The tags in a fixed order, so equal tags compare equal as text. */
 const canon = (tags: Record<string, string>) => JSON.stringify(Object.entries(tags).sort(([a], [b]) => a.localeCompare(b)))
 
-function TagsForm({ id, tags: current, set, loggedIn, label, onEdit }: TagsFormProps) {
+export function TagsForm({ id, tags: current, set, loggedIn, label, onEdit }: TagsFormProps) {
   const [fields, setFields] = useState(() => splitTags(current, set).fields)
   const [rows, setRows] = useState<Row[]>(() => extraRows(splitTags(current, set).extra))
   const [syncedId, setSyncedId] = useState(id)
@@ -203,55 +199,5 @@ function TagsForm({ id, tags: current, set, loggedIn, label, onEdit }: TagsFormP
         )}
       </div>
     </>
-  )
-}
-
-interface RouteTagsPanelProps {
-  line: RouteSource
-  /** Applies the tags to the relation as an edit. The same coalesce key joins consecutive edits into one undo step. */
-  onEdit: (relationId: number, current: Record<string, string>, tags: Record<string, string>, coalesce: string | null, name: string) => void
-}
-
-/** The tags of the selected route and of its route_master, when it has one. */
-export function RouteTagsPanel({ line, onEdit }: RouteTagsPanelProps) {
-  const [loggedIn] = useState(() => loadToken(browserStorage('localStorage')) !== null)
-  const [showMaster, setShowMaster] = useState(false)
-  const master = line.master ?? null
-  const onMaster = showMaster && master !== null
-  return (
-    <Panel size="md" aria-label="Route tags" className="absolute top-16 right-3 bottom-3 z-10 max-w-[calc(100%-24px)]">
-      <header className="border-b border-border-subtle px-4 py-3">
-        <h2 className="text-[15px] leading-6 font-semibold">{onMaster ? 'Route master tags' : 'Route tags'}</h2>
-        <p className="ui-code truncate text-ink-subtle">relation {onMaster ? master.id : line.id}</p>
-      </header>
-      {master && (
-        <div className="border-b border-border-subtle p-2">
-          <div className="flex gap-0.5 rounded-lg bg-surface-sunken p-0.5" role="group" aria-label="Relation to edit">
-            {[
-              { label: 'Route', master: false },
-              { label: 'Route master', master: true },
-            ].map((tab) => (
-              <button
-                key={tab.label}
-                type="button"
-                aria-pressed={onMaster === tab.master}
-                onClick={() => setShowMaster(tab.master)}
-                className={cn(
-                  'h-7 flex-1 cursor-pointer rounded-md border px-2 text-[12px] leading-4 font-medium focus-visible:outline-none focus-visible:shadow-focus',
-                  onMaster === tab.master ? 'border-transparent bg-surface font-semibold text-ink shadow-control' : 'border-transparent text-ink-muted hover:text-ink',
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      {onMaster ? (
-        <TagsForm key={master.id} id={master.id} tags={master.tags} set={MASTER_SET} loggedIn={loggedIn} label=" (master)" onEdit={onEdit} />
-      ) : (
-        <TagsForm key={line.id} id={line.id} tags={line.tags} set={ROUTE_SET} loggedIn={loggedIn} label="" onEdit={onEdit} />
-      )}
-    </Panel>
   )
 }

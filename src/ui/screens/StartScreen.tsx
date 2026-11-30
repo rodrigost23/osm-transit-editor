@@ -9,7 +9,6 @@ import { formatHash, parseSelection, type MapPosition, type Selection } from '@/
 import { viewToReturnTo } from '@/core/map/return-view'
 import { MapView, type MapTarget } from '@/ui/map/MapView'
 import { LinePanel } from '@/ui/map/LinePanel'
-import { RouteTagsPanel } from '@/ui/map/RouteTagsPanel'
 import { EditBar } from '@/ui/edits/EditBar'
 import { useDrafts } from '@/ui/edits/useDrafts'
 import { displayLineName } from '@/ui/format'
@@ -241,12 +240,6 @@ export function StartScreen() {
         setLoading={setLoading}
       />
       <AccountChip />
-      {selectedRoute && (
-        <RouteTagsPanel
-          line={selectedRoute}
-          onEdit={drafts.edit}
-        />
-      )}
       <EditBar
         drafts={drafts}
         onUploaded={(changes) => {
@@ -271,6 +264,7 @@ export function StartScreen() {
             setSelectedStop(null)
             selectLine(null)
           }}
+          onEdit={drafts.edit}
         />
       ) : (
         !changesOpen && (
