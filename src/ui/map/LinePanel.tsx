@@ -89,7 +89,17 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-[16px] leading-6 font-semibold">{displayLineName(header)}</h2>
           <p className="ui-code truncate text-ink-subtle">
-            {master ? `route_master ${master.id}` : 'No route_master'} · {variants.length} route{variants.length === 1 ? '' : 's'}
+            {master ? (
+              <>
+                route_master{' '}
+                <a className="text-accent underline" href={osmLink('relation', master.id)} target="_blank" rel="noopener noreferrer">
+                  {master.id}
+                </a>
+              </>
+            ) : (
+              'No route_master'
+            )}{' '}
+            · {variants.length} route{variants.length === 1 ? '' : 's'}
           </p>
           <p className="flex items-center gap-1 text-caption leading-4 text-ink-subtle">
             <ModeIcon mode={header.tags.route ?? ''} className="flex-none" />
@@ -123,20 +133,6 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
         </div>
       )}
 
-      <p className="ui-code px-4 pt-2 text-[12px] text-ink-subtle">
-        Route{' '}
-        <a className="text-accent underline" href={osmLink('relation', current.id)} target="_blank" rel="noopener noreferrer">
-          {current.id}
-        </a>
-        {master && (
-          <>
-            {' · master '}
-            <a className="text-accent underline" href={osmLink('relation', master.id)} target="_blank" rel="noopener noreferrer">
-              {master.id}
-            </a>
-          </>
-        )}
-      </p>
       <div className="flex gap-3 border-b border-border-subtle px-4" role="tablist" aria-label="Routes">
         {variants.map((variant) => {
           const active = variant.id === current.id
@@ -158,7 +154,13 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
         })}
       </div>
 
-      <div className="px-4 pt-3 pb-2">
+      <p className="ui-code px-4 pt-3 text-[11px] leading-4 text-ink-subtle">
+        Route{' '}
+        <a className="text-accent underline" href={osmLink('relation', current.id)} target="_blank" rel="noopener noreferrer">
+          {current.id}
+        </a>
+      </p>
+      <div className="px-4 pt-2 pb-2">
         <div className="flex gap-0.5 rounded-lg bg-surface-sunken p-0.5" role="group" aria-label="Route sections">
           {SECTIONS.map((item) => {
             const active = section === item.id
