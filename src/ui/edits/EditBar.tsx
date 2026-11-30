@@ -103,6 +103,12 @@ export function EditBar({ drafts, onUploaded, onReload, onGoTo, open: listOpen, 
               setUploading(false)
               onReload()
             }}
+            onResolve={(relationId, tags, server) => {
+              // The conflicting relation restarts from the server's copy, so the kept tags are the new base.
+              const change = drafts.pending.find((candidate) => candidate.relationId === relationId)
+              drafts.discard(relationId)
+              drafts.edit(relationId, server, tags, null, change?.name ?? `Relation ${relationId}`)
+            }}
           />,
           document.body,
         )}

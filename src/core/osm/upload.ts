@@ -13,9 +13,20 @@ export class OsmWriteError extends Error {
 }
 
 /** The relation changed on the server since the editor loaded it. Nothing was written. */
+/** The copies that disagree for one relation: the base the edit started from, the user's tags, and the server's tags now. */
+export interface ConflictDetails {
+  relationId: number
+  base: Record<string, string>
+  mine: Record<string, string>
+  server: Record<string, string>
+}
+
 export class ConflictError extends OsmWriteError {
-  constructor(message: string) {
+  readonly details?: ConflictDetails
+
+  constructor(message: string, details?: ConflictDetails) {
     super(409, message)
+    this.details = details
   }
 }
 
@@ -144,7 +155,12 @@ export async function uploadRelationEdits(apiUrl: string, token: string, request
     for (const edit of request.edits) {
       const current = await fetchCurrentRelation(apiUrl, token, edit.relationId, fetchImpl)
       if (!tagsEqual(current.tags, edit.baseTags)) {
-        throw new ConflictError(`Relation ${edit.relationId} changed on OpenStreetMap after it was loaded. Nothing was saved.`)
+        throw new ConflictError(`Relation ${edit.relationId} changed on OpenStreetMap after it was loaded. Nothing was saved.`, {
+          relationId: edit.relationId,
+          base: edit.baseTags,
+          mine: edit.tags,
+          server: current.tags,
+        })
       }
       bodies.push({ id: edit.relationId, version: current.version, changeset: changesetId, members: current.members, tags: edit.tags })
     }
