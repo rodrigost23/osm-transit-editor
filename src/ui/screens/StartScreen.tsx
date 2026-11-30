@@ -7,7 +7,8 @@ import { MapView, type MapTarget } from '@/ui/map/MapView'
 import { LinePanel } from '@/ui/map/LinePanel'
 import { EditBar } from '@/ui/edits/EditBar'
 import { useDrafts } from '@/ui/edits/useDrafts'
-import { StationPanel } from '@/ui/map/StationPanel'
+import { StationView } from '@/ui/panel/StationView'
+import { displayLineName } from '@/ui/format'
 import { AccountChip } from '@/ui/auth/AccountChip'
 import { resolvePanelView } from '@/core/map/panel-view'
 import { LeftColumn } from '@/ui/panel/LeftColumn'
@@ -226,12 +227,13 @@ export function StartScreen() {
         />
         ) : null}
         station={selectedRoute && selectedStop && stationIndex >= 0 ? (
-        <StationPanel
+        <StationView
           stop={selectedStop}
           details={stationDetails(variants, selectedRoute, selectedStop)}
           position={stationIndex + 1}
           total={stationList.length}
-          onClose={() => setSelectedStop(null)}
+          lineName={displayLineName(lineHeader(selectedRoute))}
+          onBack={() => setSelectedStop(null)}
         />
         ) : null}
       />
