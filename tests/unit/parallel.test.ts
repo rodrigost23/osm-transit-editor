@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { linesToGeoJSON, type RouteSource } from '@/core/data/geojson'
-import { sharedTrackColours, toPixels, type Run } from '@/core/data/parallel'
+import { laneOffset, LANE_SPACING, sharedTrackColours, toPixels, type Run } from '@/core/data/parallel'
 
 const ZOOM = 12
 // One degree of longitude at the equator, in pixels at ZOOM, and a 3-pixel gap in degrees.
@@ -41,22 +41,31 @@ describe('sharedTrackColours', () => {
   })
 })
 
-describe('linesToGeoJSON merging', () => {
+describe('linesToGeoJSON lanes', () => {
   const tags = (ref: string, colour: string) => ({ ref, network: 'N', operator: 'O', colour })
 
-  it('draws two lines on one way as one striped piece in both colours', () => {
+  it('puts two lines on one way in two lanes, LANE_SPACING pixels apart, centred on the track', () => {
     const red: RouteSource = { id: 1, tags: tags('R', '#ff0000'), lines: [[[0, 0], [1, 0]]], ways: [100] }
     const green: RouteSource = { id: 2, tags: tags('G', '#00ff00'), lines: [[[0, 0], [1, 0]]], ways: [100] }
     const [a, b] = linesToGeoJSON([red, green], ZOOM).features.map((feature) => feature.properties)
-    expect(a.striped && b.striped).toBe(true)
-    expect(a.colours).toEqual(['#ff0000', '#00ff00'])
-    expect(a.image).toBe('stripe-#ff0000-#00ff00')
+    expect(a.offset).toBe(-LANE_SPACING / 2)
+    expect(b.offset).toBe(LANE_SPACING / 2)
   })
 
-  it('draws a line alone, plain, and no merging at zoom 14 and above', () => {
+  it('keeps a line alone on its track at offset 0, at any zoom', () => {
     const red: RouteSource = { id: 1, tags: tags('R', '#ff0000'), lines: [[[0, 0], [1, 0]]], ways: [100] }
     const green: RouteSource = { id: 2, tags: tags('G', '#00ff00'), lines: [[[0, 0], [1, 0]]], ways: [100] }
-    expect(linesToGeoJSON([red, green], 14).features.every((feature) => !feature.properties.striped)).toBe(true)
-    expect(linesToGeoJSON([red], ZOOM).features[0].properties.striped).toBe(false)
+    expect(linesToGeoJSON([red], ZOOM).features[0].properties.offset).toBe(0)
+    expect(linesToGeoJSON([red, green], 14).features.map((feature) => feature.properties.offset)).toEqual([-4, 4])
+  })
+})
+
+describe('laneOffset', () => {
+  it('centres the lanes of a track on the track, LANE_SPACING pixels apart', () => {
+    expect(laneOffset(0, 1)).toBe(0)
+    expect(laneOffset(0, 2)).toBe(-LANE_SPACING / 2)
+    expect(laneOffset(1, 2)).toBe(LANE_SPACING / 2)
+    expect(laneOffset(0, 3)).toBe(-LANE_SPACING)
+    expect(laneOffset(2, 3)).toBe(LANE_SPACING)
   })
 })

@@ -8,7 +8,6 @@ import {
   platformsToGeoJSON,
   RouteChangeTracker,
   sharedStationsToGeoJSON,
-  sharedWaysToGeoJSON,
   routesToGeoJSON,
   unsharedRoutes,
   stopsToGeoJSON,
@@ -27,7 +26,7 @@ import { LOCATE_TIMEOUT_MS, LOCATE_ZOOM, locateErrorMessage } from '@/core/map/l
 import { baseStyleUrl } from './base-style'
 import type { DraftView } from '@/ui/edits/useDrafts'
 import { ensurePillImage } from './station-pill'
-import { SHARED_LINE_WIDTH, ensureDotImage, ensureStripeImage } from './stripe-image'
+import { ensureDotImage } from './dot-image'
 import { casingColour, needsCasing } from '@/ui/colour'
 import {
   emphasize,
@@ -45,14 +44,12 @@ import {
 // not emit. Pointing it at the bundled asset keeps the worker under the base path.
 maplibregl.setWorkerUrl(workerUrl)
 
-/** The zoomed-out lines, with the stripe image of each striped piece added to the map. */
+/** The zoomed-out lines, computed at the current zoom. */
 function overviewLines(map: maplibregl.Map, routes: readonly RouteSource[]): OverviewCollection {
-  const lines = linesToGeoJSON(routes, map.getZoom())
-  for (const feature of lines.features) if (feature.properties.striped) ensureStripeImage(map, feature.properties.colours)
-  return lines
+  return linesToGeoJSON(routes, map.getZoom())
 }
 
-/** Adds the striped dot image of each stop to the map, once per colour set, and returns the stops unchanged. */
+/** Adds the dot image of each stop to the map, once per colour set, and returns the stops unchanged. */
 function stopsWithImages(map: maplibregl.Map, collection: PointCollection): PointCollection {
   for (const stop of collection.features) ensureDotImage(map, stop.properties.colours as string[])
   return collection
@@ -76,17 +73,12 @@ const OVERVIEW_CASING_LAYER_ID = 'transit-overview-casing'
 const LAYER_ID = 'transit-routes-line'
 // Copies of the lit lines, drawn over the dimmed ones, so a hovered or selected line is on top of them.
 const LIT_CASING_LAYER_ID = 'routes-casing-lit'
-// Ways shared by several lines, drawn with diagonal stripes over them.
-const SHARED_SOURCE_ID = 'transit-shared-ways'
-const SHARED_LAYER_ID = 'transit-shared-ways-line'
 const LIT_LAYER_ID = 'transit-routes-line-lit'
 const LIT_OVERVIEW_CASING_LAYER_ID = 'transit-overview-casing-lit'
 const LIT_OVERVIEW_LAYER_ID = 'transit-overview-line-lit'
 // Zoomed out, one line per route name, drawn from the visible zoom up to the zoom where routes take over.
 const OVERVIEW_SOURCE_ID = 'transit-overview'
 const OVERVIEW_LAYER_ID = 'transit-overview-line'
-// Pieces of several lines running along one track, striped in their colours, zoomed out.
-const OVERVIEW_STRIPE_LAYER_ID = 'transit-overview-stripes'
 const STOP_SOURCE_ID = 'transit-stops'
 const STOP_LAYER_ID = 'transit-stops-circle'
 const STOP_ALL_LAYER_ID = 'transit-stops-all-circle'
@@ -95,7 +87,7 @@ const STOP_LABEL_ID = 'transit-stops-name'
 const PLATFORM_SOURCE_ID = 'transit-platforms'
 const PLATFORM_LAYER_ID = 'transit-platforms-line'
 // Layers a pointer can hover: the lines and the stations.
-const HOVER_LAYERS = [LAYER_ID, OVERVIEW_LAYER_ID, OVERVIEW_STRIPE_LAYER_ID, STOP_LAYER_ID, STOP_ALL_LAYER_ID]
+const HOVER_LAYERS = [LAYER_ID, OVERVIEW_LAYER_ID, STOP_LAYER_ID, STOP_ALL_LAYER_ID]
 // Stations served by two lines are drawn as a pill over their dot, with the colour of each line.
 const PILL_SOURCE_ID = 'transit-shared-stations'
 const PILL_LAYER_ID = 'transit-shared-stations-pill'
@@ -310,9 +302,6 @@ export function MapView({
       overview?.setData(withCasing(overviewLines(map, routes)))
       shownRoutes = routes
       stops?.setData(stopsWithImages(map, stopsToGeoJSON(routes)))
-      const sharedWays = sharedWaysToGeoJSON(routes)
-      for (const way of sharedWays.features) ensureStripeImage(map, way.properties.colours)
-      map.getSource<maplibregl.GeoJSONSource>(SHARED_SOURCE_ID)?.setData(sharedWays)
       platforms?.setData(platformsToGeoJSON(routes))
       const shared = sharedStationsToGeoJSON(routes, map.getZoom())
       for (const station of shared.features) ensurePillImage(map, station.properties.colours)
@@ -486,14 +475,12 @@ export function MapView({
       const stationMatch = hoveredStationMatch(highlight)
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-width', 3)
-      map.setPaintProperty(OVERVIEW_STRIPE_LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(OVERVIEW_CASING_LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(OVERVIEW_CASING_LAYER_ID, 'line-width', 4)
       map.setPaintProperty(CASING_LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(CASING_LAYER_ID, 'line-width', lineWidth(4, 2))
       map.setPaintProperty(LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(LAYER_ID, 'line-width', lineWidth(4))
-      map.setPaintProperty(SHARED_LAYER_ID, 'line-opacity', lineOpacity)
       // The lit lines are drawn again on top, at full opacity. Nothing is lit: the filter matches no line.
       const lit = litLines(highlight)
       const litFilter: maplibregl.FilterSpecification = lit.length > 0 ? (['any', ...lit] as maplibregl.FilterSpecification) : ['==', 1, 0]
@@ -533,8 +520,8 @@ export function MapView({
         minzoom: config.lineVisibleZoom,
         maxzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        filter: ['all', ['get', 'hasCasing'], ['!', ['get', 'striped']]],
-        paint: { 'line-color': ['get', 'casing'], 'line-width': 4 },
+        filter: ['get', 'hasCasing'],
+        paint: { 'line-color': ['get', 'casing'], 'line-width': 4, 'line-offset': ['get', 'offset'] },
       })
       map.addLayer({
         id: OVERVIEW_LAYER_ID,
@@ -543,24 +530,11 @@ export function MapView({
         minzoom: config.lineVisibleZoom,
         maxzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        filter: ['!', ['get', 'striped']],
-        paint: { 'line-color': ['get', 'colour'], 'line-width': 3 },
-      })
-      // Lines running along one track are drawn once, striped in the colours of all of them.
-      map.addLayer({
-        id: OVERVIEW_STRIPE_LAYER_ID,
-        type: 'line',
-        source: OVERVIEW_SOURCE_ID,
-        minzoom: config.lineVisibleZoom,
-        maxzoom: config.minLineZoom,
-        layout: { 'line-cap': 'butt', 'line-join': 'round' },
-        filter: ['get', 'striped'],
-        paint: { 'line-pattern': ['get', 'image'], 'line-width': 3 },
+        paint: { 'line-color': ['get', 'colour'], 'line-width': 3, 'line-offset': ['get', 'offset'] },
       })
       map.addSource(STOP_SOURCE_ID, { type: 'geojson', data: emptyPoints })
       map.addSource(PLATFORM_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
       map.addSource(PILL_SOURCE_ID, { type: 'geojson', data: emptyPoints })
-      map.addSource(SHARED_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
       // A casing under each light route, a darker shade of the line, keeps it readable over the basemap.
       map.addLayer({
         id: CASING_LAYER_ID,
@@ -578,15 +552,6 @@ export function MapView({
         minzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': ['get', 'colour'], 'line-width': 4 },
-      })
-      // Shared ways are striped over the lines, under the lit copies so a selected line stays solid on top.
-      map.addLayer({
-        id: SHARED_LAYER_ID,
-        type: 'line',
-        source: SHARED_SOURCE_ID,
-        minzoom: config.minLineZoom,
-        layout: { 'line-cap': 'butt', 'line-join': 'round' },
-        paint: { 'line-pattern': ['get', 'image'], 'line-width': SHARED_LINE_WIDTH },
       })
       // Lit lines on top: the same lines again, filtered to the selected and hovered ones, at full opacity.
       const noneLit: maplibregl.FilterSpecification = ['==', 1, 0]
@@ -634,7 +599,7 @@ export function MapView({
           'icon-ignore-placement': true,
         },
       })
-      // One dot per stop from STOP_MIN_ZOOM on, striped in the colours of the lines serving the station.
+      // One dot per stop from STOP_MIN_ZOOM on, in the colour of the top line serving the station.
       map.addLayer({
         id: STOP_ALL_LAYER_ID,
         type: 'symbol',
@@ -652,7 +617,7 @@ export function MapView({
         paint: { 'text-color': '#1b2430', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
       })
       // Clicking a line selects it, and clicking the selected line again clears the selection.
-      map.on('click', [LAYER_ID, OVERVIEW_LAYER_ID, OVERVIEW_STRIPE_LAYER_ID], (event) => {
+      map.on('click', [LAYER_ID, OVERVIEW_LAYER_ID], (event) => {
         const id = Number(event.features?.[0]?.properties?.relationId)
         if (!Number.isFinite(id)) return
         setSelectedId((current) => {
