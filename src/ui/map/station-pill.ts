@@ -7,6 +7,8 @@ const PIXEL_RATIO = 2
 const DOT_RADIUS = 4
 const DOT_SPACING = 10
 const END_PADDING = 6
+// The width of the outline, in image pixels: one CSS pixel.
+const BORDER = 2
 
 /** The width of the shape for a number of lines, in image pixels. */
 export function pillWidth(lines: number): number {
@@ -42,9 +44,13 @@ export function ensurePillImage(map: maplibregl.Map, colours: readonly string[])
   canvas.height = HEIGHT
   const context = canvas.getContext('2d')
   if (!context) return name
-  pillPath(context, 0, 0, width, HEIGHT)
+  // The outline sits inside the image, so it is not cut at the edges.
+  pillPath(context, BORDER / 2, BORDER / 2, width - BORDER, HEIGHT - BORDER)
   context.fillStyle = '#ffffff'
   context.fill()
+  context.lineWidth = BORDER
+  context.strokeStyle = '#1b2430'
+  context.stroke()
   colours.forEach((colour, index) => {
     context.beginPath()
     context.arc(END_PADDING + DOT_RADIUS + index * DOT_SPACING, HEIGHT / 2, DOT_RADIUS, 0, 2 * Math.PI)
