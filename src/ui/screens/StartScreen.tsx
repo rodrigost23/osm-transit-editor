@@ -1,26 +1,18 @@
-import { cn } from '@/lib/utils'
-import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type SetStateAction } from 'react'
-import { config } from '@/core/config'
-import { modeLabel, modeName, stationDetails, type RouteSource, type Stop } from '@/core/data/geojson'
-import { groupByMode, groupLines, lineColour, lineHeader, lineKey, lineVariants, routeCentre } from '@/core/data/lines'
-import { searchPlaces, type Place } from '@/core/data/nominatim'
-import { describeError } from '@/core/data/route-loader'
+import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react'
+import { stationDetails, type RouteSource, type Stop } from '@/core/data/geojson'
+import { groupLines, lineHeader, lineKey, lineVariants, routeCentre } from '@/core/data/lines'
 import { formatHash, parseSelection, type MapPosition, type Selection } from '@/core/map/position'
 import { viewToReturnTo } from '@/core/map/return-view'
 import { MapView, type MapTarget } from '@/ui/map/MapView'
 import { LinePanel } from '@/ui/map/LinePanel'
 import { EditBar } from '@/ui/edits/EditBar'
 import { useDrafts } from '@/ui/edits/useDrafts'
-import { displayLineName } from '@/ui/format'
 import { StationPanel } from '@/ui/map/StationPanel'
-import { Panel } from '@/ui/components/Panel'
-import { LineBadge } from '@/ui/components/LineBadge'
-import { NetworkLogo } from '@/ui/components/NetworkLogo'
-import { ModeIcon } from '@/ui/components/ModeIcon'
-import { Button } from '@/ui/components/ui/button'
 import { AccountChip } from '@/ui/auth/AccountChip'
 import { resolvePanelView } from '@/core/map/panel-view'
 import { LeftColumn } from '@/ui/panel/LeftColumn'
+import { LinesView } from '@/ui/panel/LinesView'
+import { usePlaceSearch } from '@/ui/panel/usePlaceSearch'
 
 // A floating panel over the full-screen map. Place search goes to Nominatim on Enter and lists the matches.
 // The list shows the lines on screen, from the routes already loaded, so it needs no request.
@@ -33,14 +25,8 @@ function toggled(modes: ReadonlySet<string>, mode: string): ReadonlySet<string> 
 }
 
 export function StartScreen() {
-  const [query, setQuery] = useState('')
-  const [status, setStatus] = useState('')
-  const [results, setResults] = useState<Place[] | null>(null)
-  const [resultsOpen, setResultsOpen] = useState(false)
-  const [activeIndex, setActiveIndex] = useState(-1)
-  const searchRef = useRef<HTMLDivElement>(null)
-  const searchCount = useRef(0)
   const [target, setTarget] = useState<MapTarget | undefined>()
+  const search = usePlaceSearch((place) => setTarget({ lat: place.lat, lon: place.lon, zoom: 13, id: Date.now() }))
   const [known, setKnown] = useState<RouteSource[]>([])
   // The transport modes switched off with the chips under the search, and the modes the map has loaded.
   const [hiddenModes, setHiddenModes] = useState<ReadonlySet<string>>(new Set())
@@ -54,7 +40,6 @@ export function StartScreen() {
   const [selectedStop, setSelectedStop] = useState<Stop | null>(null)
   // Each line is listed under its route_master's name and colour, or its own when it has none.
   const lines = groupLines(visible).map((group) => [lineHeader(group[0]), ...group.slice(1)])
-  const modes = groupByMode(lines)
   const reloadRef = useRef<() => void>(() => {})
   const cacheRef = useRef<(id: number, tags: Record<string, string>, persist: boolean, version?: number) => Promise<void>>(() => Promise.resolve())
   // Set by the map: fetches one route from the OSM API again, keeping the pending edits on top.
@@ -69,7 +54,6 @@ export function StartScreen() {
   const savedViewRef = useRef<MapPosition | null>(null)
   // The station named in the link, kept until its line is loaded.
   const pendingStation = useRef<string | null>(parseSelection(window.location.hash).station)
-  const listOpen = resultsOpen && results !== null
 
   // Ctrl+Z and Ctrl+Shift+Z undo and redo edits, except inside a text field, where they edit the text.
   useEffect(() => {
@@ -94,14 +78,6 @@ export function StartScreen() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [hasPending])
 
-  // A click anywhere outside the search field closes its results.
-  useEffect(() => {
-    const closeOnOutsideClick = (event: PointerEvent) => {
-      if (!searchRef.current?.contains(event.target as Node)) setResultsOpen(false)
-    }
-    document.addEventListener('pointerdown', closeOnOutsideClick)
-    return () => document.removeEventListener('pointerdown', closeOnOutsideClick)
-  }, [])
   const selectedRoute = known.find((route) => route.id === selectedId)
   const variants = selectedRoute ? lineVariants(known, selectedRoute.id) : []
   const stationList = selectedRoute ? (selectedRoute.stops ?? []).filter((stop) => stop.name) : []
@@ -182,57 +158,6 @@ export function StartScreen() {
     if (route) chooseLine(lineVariants(known, route.id))
   }
 
-  // Moves the map to a place from the results and closes the list.
-  const choosePlace = (place: Place) => {
-    setResultsOpen(false)
-    setActiveIndex(-1)
-    setTarget({ lat: place.lat, lon: place.lon, zoom: 13, id: Date.now() })
-    setStatus(place.name)
-  }
-
-  // Nominatim is asked only when the user submits, never while typing.
-  const search = async (event: FormEvent) => {
-    event.preventDefault()
-    const text = query.trim()
-    if (!text) return
-    const request = ++searchCount.current
-    setResultsOpen(true)
-    setResults(null)
-    setActiveIndex(-1)
-    setStatus('Searching…')
-    try {
-      const places = await searchPlaces(text, config.nominatimUrl)
-      if (request !== searchCount.current) return
-      setResults(places)
-      setStatus('')
-    } catch (error) {
-      if (request !== searchCount.current) return
-      console.error('Place search failed:', error)
-      setResultsOpen(false)
-      setStatus(`Search failed: ${describeError(error)}.`)
-    }
-  }
-
-  // Arrow keys move through the results, Enter picks the highlighted one (or searches), Esc closes the list.
-  const onSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Escape' && listOpen) {
-      event.preventDefault()
-      setResultsOpen(false)
-      return
-    }
-    if (!listOpen || !results?.length) return
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      setActiveIndex((index) => (index + 1) % results.length)
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      setActiveIndex((index) => (index <= 0 ? results.length - 1 : index - 1))
-    } else if (event.key === 'Enter' && activeIndex >= 0) {
-      event.preventDefault()
-      choosePlace(results[activeIndex])
-    }
-  }
-
   return (
     <>
       <MapView
@@ -269,166 +194,18 @@ export function StartScreen() {
       <LeftColumn
         view={view}
         lines={
-        <Panel size="md" className="absolute top-3 left-3 z-10 max-w-[calc(100%-24px)]">
-          <div className="relative border-b border-border-subtle p-3" ref={searchRef}>
-            <form onSubmit={search}>
-              <label htmlFor="place-search" className="sr-only">
-                Go to a place
-              </label>
-              <div className="flex h-9 items-center gap-2 px-1 text-ink-subtle">
-                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="flex-none text-ink-subtle">
-                  <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                  <path d="M10.5 10.5 L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                </svg>
-                <input
-                  id="place-search"
-                  type="search"
-                  role="combobox"
-                  autoComplete="off"
-                  aria-expanded={listOpen}
-                  aria-controls="place-results"
-                  aria-activedescendant={listOpen && activeIndex >= 0 ? `place-result-${activeIndex}` : undefined}
-                  placeholder="e.g. Rio de Janeiro"
-                  value={query}
-                  onChange={(event) => {
-                    setQuery(event.target.value)
-                    setResultsOpen(false)
-                  }}
-                  onKeyDown={onSearchKey}
-                  className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-ink placeholder:text-ink-subtle outline-none focus-visible:outline-none"
-                />
-              </div>
-            </form>
-            {listOpen && (
-              <ul
-                id="place-results"
-                role="listbox"
-                aria-label="Place results"
-                className="absolute top-full right-0 left-0 z-20 mt-1 max-h-[40vh] overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-popover"
-              >
-                {results.length === 0 && <li className="px-2 py-2 text-caption text-ink-subtle">No results for &quot;{query.trim()}&quot;</li>}
-                {results.map((place, index) => (
-                  <li
-                    key={`${place.lat},${place.lon}`}
-                    id={`place-result-${index}`}
-                    role="option"
-                    aria-selected={index === activeIndex}
-                    onMouseEnter={() => setActiveIndex(index)}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => choosePlace(place)}
-                    className={cn(
-                      'min-h-10 cursor-pointer rounded-md border px-2 py-2 text-[13px] leading-5 font-semibold',
-                      index === activeIndex ? 'border-accent bg-accent-tint' : 'border-transparent',
-                    )}
-                  >
-                    {place.name}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          {modesOnMap.length > 1 && (
-            <div className="flex flex-wrap gap-1.5 border-b border-border-subtle p-3" role="group" aria-label="Transport modes">
-              {modesOnMap.map((mode) => {
-                const on = !hiddenModes.has(mode)
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setHiddenModes((previous) => toggled(previous, mode))}
-                    className={cn(
-                      'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12px] leading-4 font-medium transition-colors duration-120 ease-out focus-visible:outline-none focus-visible:shadow-focus',
-                      on ? 'border-transparent bg-surface-inverse text-ink-inverse' : 'border-border bg-surface text-ink-muted hover:bg-surface-hover',
-                    )}
-                  >
-                    <ModeIcon mode={mode} />
-                    {modeName(mode)}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-          <div>
-            <div className="flex items-center justify-between gap-2 border-b border-border-subtle px-4 pt-3 pb-2.5">
-              <div className="min-w-0">
-                <h2 className="text-[14px] leading-5 font-semibold">Lines on screen</h2>
-                <p className="text-caption text-ink-subtle">{lines.length} lines</p>
-              </div>
-              <Button variant="ghost" size="sm" aria-busy={loading} onClick={() => reloadRef.current()}>
-                {loading ? (
-                  <>
-                    <span aria-hidden className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />
-                    Loading…
-                  </>
-                ) : (
-                  '↻ Reload'
-                )}
-              </Button>
-            </div>
-            {lines.length === 0 && (
-              <p className="border-b border-border-subtle px-4 py-3 text-[13px] text-ink-subtle">
-                No lines on screen. Zoom in or pan to load some.
-              </p>
-            )}
-            {lines.length > 0 && (
-              <ul className="max-h-[40vh] min-w-0 overflow-x-hidden overflow-y-auto">
-                {modes.map((section) => (
-                  <Fragment key={section.mode || 'other'}>
-                    {modes.length > 1 && (
-                      <li role="presentation" className="border-b border-border-subtle bg-surface-sunken px-4 py-1">
-                        <span className="ui-overline">{modeName(section.mode)}</span>
-                      </li>
-                    )}
-                    {section.lines.map((group) => {
-                  const hovered = hoveredLine === lineKey(group[0])
-                  return (
-                    <li key={group[0].id} className="min-w-0 border-b border-border-subtle last:border-b-0">
-                      <button
-                        type="button"
-                        onClick={() => chooseLine(group)}
-                        onMouseEnter={() => setHoveredLine(lineKey(group[0]))}
-                        onMouseLeave={() => setHoveredLine(null)}
-                        onFocus={() => setHoveredLine(lineKey(group[0]))}
-                        onBlur={() => setHoveredLine(null)}
-                        title={displayLineName(group[0])}
-                        className={cn(
-                          'flex min-h-14 w-full min-w-0 cursor-pointer items-center gap-3 overflow-hidden px-4 py-2 text-left transition-colors duration-120 ease-out focus-visible:outline-none focus-visible:-outline-offset-2 focus-visible:shadow-focus',
-                          hovered ? 'bg-surface-hover' : 'bg-surface',
-                        )}
-                      >
-                        <LineBadge colour={lineColour(group[0])} reference={group[0].tags.ref || '?'} className="min-w-7" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[13px] leading-5 font-semibold">{displayLineName(group[0])}</span>
-                          <span className="flex min-w-0 items-center gap-1 text-caption leading-4 text-ink-subtle">
-                            <NetworkLogo
-                              tags={lineHeader(group[0]).tags}
-                              size={14}
-                              property="P2910"
-                              className="flex-none object-contain"
-                              fallback={<ModeIcon mode={group[0].tags.route ?? ''} className="flex-none" />}
-                            />
-                            <span className="truncate">{modeLabel(group[0])}</span>
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  )
-                    })}
-                  </Fragment>
-                ))}
-              </ul>
-            )}
-            {status && (
-              <p role="status" className="border-t border-border-subtle px-4 py-2 text-caption text-ink-subtle">
-                {status}
-              </p>
-            )}
-            <p className="rounded-b-xl border-t border-border-subtle bg-surface-sunken px-4 py-2 text-caption text-ink-subtle">
-              Place search by Nominatim. Map data © OpenStreetMap contributors.
-            </p>
-          </div>
-        </Panel>
+          <LinesView
+            search={search}
+            modesOnMap={modesOnMap}
+            hiddenModes={hiddenModes}
+            onToggleMode={(mode) => setHiddenModes((previous) => toggled(previous, mode))}
+            lines={lines}
+            loading={loading}
+            onReload={() => reloadRef.current()}
+            hoveredLine={hoveredLine}
+            setHoveredLine={setHoveredLine}
+            onChooseLine={chooseLine}
+          />
         }
         line={selectedRoute ? (
         <LinePanel
