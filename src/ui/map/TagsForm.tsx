@@ -21,21 +21,6 @@ function extraRows(extra: TagEntry[]): Row[] {
 const inputClass =
   'ui-code h-8 min-w-0 w-full rounded-md border border-border bg-surface px-2 focus-visible:outline-none focus-visible:shadow-focus'
 
-/** A colour input beside the colour text: picking a colour writes its hex value. */
-function ColourPicker({ value, onPick }: { value: string; onPick: (hex: string) => void }) {
-  const { colour, valid } = resolveColour(value)
-  return (
-    <input
-      type="color"
-      aria-label="Pick colour"
-      title="Pick colour"
-      value={valid ? colour : '#8a8a8a'}
-      onChange={(event) => onPick(event.target.value)}
-      className="h-8 w-8 flex-none cursor-pointer rounded border border-border bg-surface p-0.5"
-    />
-  )
-}
-
 /** A small square showing the colour a tag holds, so it can be checked without reading the code. */
 export function ColourSwatch({ value }: { value: string }) {
   const { colour, valid } = resolveColour(value)
@@ -126,7 +111,6 @@ export function TagsForm({ id, tags: current, base, set, loggedIn, label, onEdit
           </select>
         ) : (
           <div className="flex items-center gap-1.5">
-            {field.kind === 'colour' && <ColourPicker value={value} onPick={(hex) => setField(field.key, hex)} />}
             <input
               id={id}
               value={value}
