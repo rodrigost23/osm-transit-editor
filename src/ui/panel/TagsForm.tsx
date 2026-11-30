@@ -6,7 +6,11 @@ import { isColourKey, joinTags, missingRequired, splitTags, withAutoTags, type F
 import { checkTags, entriesToTags, type TagEntry } from '@/core/osm/tags'
 import { Button } from '@/ui/components/ui/button'
 import { inputClass } from '@/ui/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/ui/select'
 import { cn } from '@/lib/utils'
+
+// Radix Select items cannot be empty strings, so the empty choice uses a sentinel.
+const NO_VALUE = '__none__'
 
 interface Row extends TagEntry {
   /** Only for React keys. Not sent. */
@@ -99,14 +103,19 @@ export function TagsForm({ id, tags: current, base, set, loggedIn, label, onEdit
           {field.required && <span className="text-danger"> *</span>}
         </label>
         {field.kind === 'select' ? (
-          <select id={id} value={value} onChange={(event) => setField(field.key, event.target.value)} className={cn(inputClass, 'ui-code', changed && 'border-dashed border-warning bg-warning-tint')}>
-            <option value="">—</option>
-            {[...(field.options ?? []), ...(value && !field.options?.includes(value) ? [value] : [])].map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
+          <Select value={value || NO_VALUE} onValueChange={(next) => setField(field.key, next === NO_VALUE ? '' : next)}>
+            <SelectTrigger id={id} className={cn(inputClass, 'ui-code', changed && 'border-dashed border-warning bg-warning-tint')}>
+              <SelectValue placeholder="—" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_VALUE}>—</SelectItem>
+              {[...(field.options ?? []), ...(value && !field.options?.includes(value) ? [value] : [])].map((option) => (
+                <SelectItem key={option} value={option} className="ui-code">
+                  {option}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         ) : (
           <div className="flex items-center gap-1.5">
             <input
