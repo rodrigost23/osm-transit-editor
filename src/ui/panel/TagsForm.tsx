@@ -5,6 +5,7 @@ import { resolveColour } from '@/core/data/colour'
 import { isColourKey, joinTags, missingRequired, splitTags, withAutoTags, type FieldSet, type RouteField } from '@/core/osm/route-fields'
 import { checkTags, entriesToTags, type TagEntry } from '@/core/osm/tags'
 import { Button } from '@/ui/components/ui/button'
+import { inputClass } from '@/ui/components/ui/input'
 import { cn } from '@/lib/utils'
 
 interface Row extends TagEntry {
@@ -17,9 +18,6 @@ let lastRowId = 0
 function extraRows(extra: TagEntry[]): Row[] {
   return extra.map((entry) => ({ id: ++lastRowId, ...entry }))
 }
-
-const inputClass =
-  'ui-code h-8 min-w-0 w-full rounded-md border border-border bg-surface px-2 focus-visible:outline-none focus-visible:shadow-focus'
 
 /** A small square showing the colour a tag holds, so it can be checked without reading the code. */
 export function ColourSwatch({ value }: { value: string }) {
@@ -101,7 +99,7 @@ export function TagsForm({ id, tags: current, base, set, loggedIn, label, onEdit
           {field.required && <span className="text-danger"> *</span>}
         </label>
         {field.kind === 'select' ? (
-          <select id={id} value={value} onChange={(event) => setField(field.key, event.target.value)} className={cn(inputClass, changed && 'border-dashed border-warning bg-warning-tint')}>
+          <select id={id} value={value} onChange={(event) => setField(field.key, event.target.value)} className={cn(inputClass, 'ui-code', changed && 'border-dashed border-warning bg-warning-tint')}>
             <option value="">—</option>
             {[...(field.options ?? []), ...(value && !field.options?.includes(value) ? [value] : [])].map((option) => (
               <option key={option} value={option}>
@@ -117,7 +115,7 @@ export function TagsForm({ id, tags: current, base, set, loggedIn, label, onEdit
               placeholder={field.placeholder}
               list={suggestions[field.key] ? `${id}-options` : undefined}
               onChange={(event) => setField(field.key, event.target.value)}
-              className={cn(inputClass, changed && 'border-dashed border-warning bg-warning-tint')}
+              className={cn(inputClass, 'ui-code', changed && 'border-dashed border-warning bg-warning-tint')}
             />
             {suggestions[field.key] && (
               <datalist id={`${id}-options`}>
@@ -176,14 +174,14 @@ export function TagsForm({ id, tags: current, base, set, loggedIn, label, onEdit
               <h3 className="ui-overline">Additional tags</h3>
               {rows.map((row) => (
                 <div key={row.id} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] gap-1.5">
-                  <input aria-label="Tag key" value={row.key} onChange={(event) => update(row.id, { key: event.target.value })} className={inputClass} />
+                  <input aria-label="Tag key" value={row.key} onChange={(event) => update(row.id, { key: event.target.value })} className={cn(inputClass, 'ui-code')} />
                   <div className="flex min-w-0 items-center gap-1.5">
                     {isColourKey(row.key.trim()) && <ColourSwatch value={row.value} />}
                     <input
                       aria-label={`Value of ${row.key || 'this tag'}`}
                       value={row.value}
                       onChange={(event) => update(row.id, { value: event.target.value })}
-                      className={inputClass}
+                      className={cn(inputClass, 'ui-code')}
                     />
                   </div>
                   <Button
