@@ -158,9 +158,9 @@ describe('stopsToGeoJSON', () => {
       route(3, '#ff0000', [stop, { ...stop, key: 'n2', lat: -22.91, lon: -43.19 }, { ...stop, key: 'n3', name: 'Uruguai' }]),
     ])
     expect(collection.features.map((feature) => feature.properties)).toEqual([
-      { name: 'Carioca', label: 'Carioca', primary: 'true', colour: '#ff0000', lines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
-      { name: 'Carioca', label: '', primary: 'false', colour: '#ff0000', lines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
-      { name: 'Uruguai', label: 'Uruguai', primary: 'true', colour: '#ff0000', lines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
+      { name: 'Carioca', label: 'Carioca', primary: 'true', colour: '#ff0000', lines: ['||'], stopLines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
+      { name: 'Carioca', label: '', primary: 'false', colour: '#ff0000', lines: ['||'], stopLines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
+      { name: 'Uruguai', label: 'Uruguai', primary: 'true', colour: '#ff0000', lines: ['||'], stopLines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
     ])
     expect(collection.features[0].geometry).toEqual({ type: 'Point', coordinates: [-43.18, -22.9] })
     expect(collection.features[1].geometry).toEqual({ type: 'Point', coordinates: [-43.19, -22.91] })
@@ -173,6 +173,11 @@ describe('stopsToGeoJSON', () => {
     const byKey = collection.features.map((feature) => feature.properties.colours)
     // The shared stop is in the colour of the last line drawn; the other track's stop only has its own line.
     expect(byKey).toEqual([['#00aa00'], ['#00aa00']])
+    const named = (id: number, ref: string, colour: string, stops: (typeof shared)[]) => ({ ...route(id, colour, stops), tags: { ...route(id, colour, stops).tags, ref } })
+    const keyed = stopsToGeoJSON([named(1, 'A', '#ff0000', [shared]), named(2, 'B', '#00aa00', [shared, other])])
+    expect(keyed.features.map((feature) => feature.properties.stopLines)).toEqual([expect.arrayContaining([expect.any(String)]), expect.any(Array)])
+    expect((keyed.features[0].properties.stopLines as string[]).length).toBe(2)
+    expect((keyed.features[1].properties.stopLines as string[]).length).toBe(1)
     const apart = stopsToGeoJSON([route(1, '#ff0000', [shared]), route(2, '#00aa00', [other])])
     expect(apart.features.map((feature) => feature.properties.colours)).toEqual([['#ff0000'], ['#00aa00']])
   })

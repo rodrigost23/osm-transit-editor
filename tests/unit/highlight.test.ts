@@ -8,8 +8,7 @@ import {
   lineWidth,
   litStations,
   opacityFor,
-  type Highlight,
-} from '@/ui/map/highlight'
+  type Highlight, stopImage } from '@/ui/map/highlight'
 
 const none: Highlight = { selectedKey: null, hoverLines: [], hoverName: null }
 
@@ -74,5 +73,16 @@ describe('lineWidth', () => {
   it('is the base width, plus the extra for a casing, whatever is lit', () => {
     expect(lineWidth(4)).toBe(4)
     expect(lineWidth(4, 4)).toBe(8)
+  })
+})
+
+describe('stopImage', () => {
+  it('keeps the stop image when nothing is selected', () => {
+    expect(stopImage(null, null)).toEqual(['get', 'image'])
+    expect(stopImage('a', null)).toEqual(['get', 'image'])
+  })
+
+  it('shows the selected line image on the stops it serves, the stop image on the rest', () => {
+    expect(stopImage('a', 'dot-#f00')).toEqual(['case', ['in', 'a', ['get', 'stopLines']], 'dot-#f00', ['get', 'image']])
   })
 })

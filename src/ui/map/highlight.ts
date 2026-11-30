@@ -87,3 +87,12 @@ export function hoveredStationMatch(highlight: Highlight): PaintExpression | nul
   if (highlight.hoverName === null) return null
   return ['==', ['get', 'name'], highlight.hoverName]
 }
+
+/**
+ * The image of a stop's dot: the stop's own, or the selected line's when the selected line serves the stop,
+ * so a selected line shows its own colour on its stops. Each stop carries `stopLines`, the line keys serving it.
+ */
+export function stopImage(selectedKey: string | null, selectedImage: string | null): PaintExpression {
+  if (selectedKey === null || selectedImage === null) return ['get', 'image']
+  return ['case', ['in', selectedKey, ['get', 'stopLines']], selectedImage, ['get', 'image']]
+}

@@ -3,7 +3,9 @@ import * as maplibregl from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { config } from '@/core/config'
+import { resolveColour } from '@/core/data/colour'
 import {
+  lineColourTag,
   linesToGeoJSON,
   platformAreasToGeoJSON,
   platformsToGeoJSON,
@@ -38,6 +40,7 @@ import {
   litStations,
   opacityFor,
   scaledPaint,
+  stopImage,
   type Highlight,
   type NumberPaint,
 } from './highlight'
@@ -506,6 +509,11 @@ export function MapView({
       map.setPaintProperty(STOP_LAYER_ID, 'circle-radius', emphasize(STOP_RADIUS_ZOOMED, 2, stationMatch))
       map.setPaintProperty(STOP_ALL_LAYER_ID, 'icon-opacity', stationOpacity)
       map.setLayoutProperty(STOP_ALL_LAYER_ID, 'icon-size', emphasize(1, 0.5, stationMatch))
+      // Stops the selected line serves are drawn in its colour, not in the colour of the line on top.
+      const selectedGroup = shownRoutes.filter((route) => highlight.selectedKey !== null && lineKey(route) === highlight.selectedKey)
+      const selectedImage =
+        selectedGroup.length > 0 ? ensureDotImage(map, [resolveColour(lineColourTag(selectedGroup)).colour]) : null
+      map.setLayoutProperty(STOP_ALL_LAYER_ID, 'icon-image', stopImage(highlight.selectedKey, selectedImage) as unknown as maplibregl.ExpressionSpecification)
       map.setPaintProperty(STOP_LABEL_ID, 'text-opacity', stationOpacity)
     }
 

@@ -119,6 +119,7 @@ export function stopsToGeoJSON(routes: readonly RouteSource[]): PointCollection 
   // The colours of the lines that serve each stop itself, in the order the lines are drawn: the last one
   // is on top. Stops of one station on different tracks are different stops, each with its own colour.
   const coloursAtStop = new Map<string, string[]>()
+  const linesAtStop = new Map<string, Set<string>>()
   for (const route of routes) {
     const { colour } = resolveColour(route.tags.colour)
     for (const stop of route.stops ?? []) {
@@ -127,6 +128,7 @@ export function stopsToGeoJSON(routes: readonly RouteSource[]): PointCollection 
       const colours = coloursAtStop.get(stop.key) ?? []
       if (!colours.includes(colour)) colours.push(colour)
       coloursAtStop.set(stop.key, colours)
+      linesAtStop.set(stop.key, (linesAtStop.get(stop.key) ?? new Set()).add(lineKey(route)))
     }
   }
   const features: PointFeature[] = []
@@ -150,6 +152,7 @@ export function stopsToGeoJSON(routes: readonly RouteSource[]): PointCollection 
           primary: String(firstWithName),
           colour,
           lines: [...(linesAt.get(name || stop.key) ?? [])],
+          stopLines: [...(linesAtStop.get(stop.key) ?? [])],
           colours: [topColour],
           image: dotImageName([topColour]),
         },
