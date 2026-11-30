@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Button } from '@/ui/components/ui/button'
 import { Panel } from '@/ui/components/Panel'
 import { DiffList, UploadDialog } from './UploadDialog'
@@ -67,20 +68,23 @@ export function EditBar({ drafts, onUploaded, onReload }: EditBarProps) {
           </footer>
         </Panel>
       )}
-      {uploading && (
-        <UploadDialog
-          changes={drafts.pending}
-          onClose={() => setUploading(false)}
-          onSaved={(changes) => {
-            drafts.saved(changes.map((change) => change.relationId))
-            onUploaded(changes)
-          }}
-          onReload={() => {
-            setUploading(false)
-            onReload()
-          }}
-        />
-      )}
+      {uploading &&
+        // Portalled to the body: the bar's transform would otherwise trap the fixed overlay inside it.
+        createPortal(
+          <UploadDialog
+            changes={drafts.pending}
+            onClose={() => setUploading(false)}
+            onSaved={(changes) => {
+              drafts.saved(changes.map((change) => change.relationId))
+              onUploaded(changes)
+            }}
+            onReload={() => {
+              setUploading(false)
+              onReload()
+            }}
+          />,
+          document.body,
+        )}
     </div>
   )
 }

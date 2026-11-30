@@ -43,6 +43,10 @@ interface UploadDialogProps {
   onReload: () => void
 }
 
+/** Counts the tag edits across the pending relations, for the dialog title. */
+const countEdits = (changes: PendingChange[]) =>
+  changes.reduce((sum, change) => sum + change.diff.added.length + change.diff.changed.length + change.diff.removed.length, 0)
+
 /** The confirm step. Nothing is sent until the Upload button is pressed, and the button stays disabled while the upload runs. */
 export function UploadDialog({ changes, onClose, onSaved, onReload }: UploadDialogProps) {
   const [comment, setComment] = useState('')
@@ -87,11 +91,9 @@ export function UploadDialog({ changes, onClose, onSaved, onReload }: UploadDial
       <Panel size="md" role="dialog" aria-modal="true" aria-labelledby="upload-title" className="max-h-full">
         <header className="border-b border-border-subtle px-4 py-3">
           <h3 id="upload-title" className="text-[15px] leading-6 font-semibold">
-            {result ? 'Changes saved' : 'Upload changes'}
+            {result ? 'Changes saved' : `Review ${countEdits(changes)} change${countEdits(changes) === 1 ? '' : 's'} in ${changes.length} relation${changes.length === 1 ? '' : 's'}`}
           </h3>
-          <p className="ui-code text-ink-subtle">
-            {changes.length} relation{changes.length > 1 ? 's' : ''}
-          </p>
+          <p className="text-[12px] text-ink-subtle">Saved to OpenStreetMap as one changeset.</p>
         </header>
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 text-[13px]">
@@ -124,7 +126,7 @@ export function UploadDialog({ changes, onClose, onSaved, onReload }: UploadDial
                 ))}
               </div>
               <label className="block space-y-1">
-                <span className="font-semibold">Changeset comment (required)</span>
+                <span className="font-semibold">Comment (required): what changed and why</span>
                 <input
                   value={comment}
                   maxLength={MAX_TAG_LENGTH}
@@ -174,7 +176,7 @@ export function UploadDialog({ changes, onClose, onSaved, onReload }: UploadDial
                 Cancel
               </Button>
               <Button variant="primary" size="sm" disabled={!canUpload} aria-busy={running} onClick={() => void upload()}>
-                {running ? 'Uploading…' : 'Upload'}
+                {running ? 'Uploading…' : 'Upload changes'}
               </Button>
             </>
           )}
