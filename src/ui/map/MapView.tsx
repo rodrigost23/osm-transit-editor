@@ -5,6 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { config } from '@/core/config'
 import {
   linesToGeoJSON,
+  platformAreasToGeoJSON,
   platformsToGeoJSON,
   RouteChangeTracker,
   sharedStationsToGeoJSON,
@@ -36,6 +37,7 @@ import {
   litLines,
   litStations,
   opacityFor,
+  scaledPaint,
   type Highlight,
   type NumberPaint,
 } from './highlight'
@@ -86,6 +88,10 @@ const STOP_LABEL_ID = 'transit-stops-name'
 // Platform outlines, drawn as dashed lines beside the track from the zoom where stops are drawn.
 const PLATFORM_SOURCE_ID = 'transit-platforms'
 const PLATFORM_LAYER_ID = 'transit-platforms-line'
+// Platforms mapped as closed ways are areas: a subtle fill with a thin outline.
+const PLATFORM_AREA_SOURCE_ID = 'transit-platform-areas'
+const PLATFORM_AREA_FILL_LAYER_ID = 'transit-platform-areas-fill'
+const PLATFORM_AREA_LINE_LAYER_ID = 'transit-platform-areas-line'
 // Layers a pointer can hover: the lines and the stations.
 const HOVER_LAYERS = [LAYER_ID, OVERVIEW_LAYER_ID, STOP_LAYER_ID, STOP_ALL_LAYER_ID]
 // Stations served by two lines are drawn as a pill over their dot, with the colour of each line.
@@ -288,12 +294,13 @@ export function MapView({
       source: map.getSource<maplibregl.GeoJSONSource>(SOURCE_ID),
       stops: map.getSource<maplibregl.GeoJSONSource>(STOP_SOURCE_ID),
       platforms: map.getSource<maplibregl.GeoJSONSource>(PLATFORM_SOURCE_ID),
+      platformAreas: map.getSource<maplibregl.GeoJSONSource>(PLATFORM_AREA_SOURCE_ID),
       pills: map.getSource<maplibregl.GeoJSONSource>(PILL_SOURCE_ID),
       overview: map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID),
     })
     // Lines and stations come from the same routes, so they are set together.
     const show = (all: RouteSource[], next: RouteCollection) => {
-      const { source, stops, platforms, pills, overview } = lookups()
+      const { source, stops, platforms, platformAreas, pills, overview } = lookups()
       if (!source) return
       const routes = all.filter(shownMode)
       setModesOnMap([...new Set([...seen.values()].map((route) => route.tags.route ?? ''))].filter(Boolean))
@@ -303,6 +310,7 @@ export function MapView({
       shownRoutes = routes
       stops?.setData(stopsWithImages(map, stopsToGeoJSON(routes)))
       platforms?.setData(platformsToGeoJSON(routes))
+      platformAreas?.setData(platformAreasToGeoJSON(routes))
       const shared = sharedStationsToGeoJSON(routes, map.getZoom())
       for (const station of shared.features) ensurePillImage(map, station.properties.colours)
       pills?.setData(shared)
@@ -491,6 +499,8 @@ export function MapView({
       map.setFilter(LIT_LAYER_ID, litFilter)
       map.setPaintProperty(PILL_LAYER_ID, 'icon-opacity', stationOpacity)
       map.setPaintProperty(PLATFORM_LAYER_ID, 'line-opacity', stationOpacity)
+      map.setPaintProperty(PLATFORM_AREA_FILL_LAYER_ID, 'fill-opacity', scaledPaint(0.18, stationOpacity))
+      map.setPaintProperty(PLATFORM_AREA_LINE_LAYER_ID, 'line-opacity', stationOpacity)
       map.setPaintProperty(STOP_LAYER_ID, 'circle-opacity', stationOpacity)
       map.setPaintProperty(STOP_LAYER_ID, 'circle-stroke-opacity', stationOpacity)
       map.setPaintProperty(STOP_LAYER_ID, 'circle-radius', emphasize(STOP_RADIUS_ZOOMED, 2, stationMatch))
@@ -503,6 +513,7 @@ export function MapView({
     map.on('zoomend', () => {
       map.getSource<maplibregl.GeoJSONSource>(STOP_SOURCE_ID)?.setData(stopsWithImages(map, stopsToGeoJSON(shownRoutes)))
       map.getSource<maplibregl.GeoJSONSource>(PLATFORM_SOURCE_ID)?.setData(platformsToGeoJSON(shownRoutes))
+      map.getSource<maplibregl.GeoJSONSource>(PLATFORM_AREA_SOURCE_ID)?.setData(platformAreasToGeoJSON(shownRoutes))
       if (shownRoutes.length > 0) map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID)?.setData(withCasing(overviewLines(map, shownRoutes)))
       const shared = sharedStationsToGeoJSON(shownRoutes, map.getZoom())
       for (const station of shared.features) ensurePillImage(map, station.properties.colours)
@@ -534,6 +545,7 @@ export function MapView({
       })
       map.addSource(STOP_SOURCE_ID, { type: 'geojson', data: emptyPoints })
       map.addSource(PLATFORM_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+      map.addSource(PLATFORM_AREA_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
       map.addSource(PILL_SOURCE_ID, { type: 'geojson', data: emptyPoints })
       // A casing under each light route, a darker shade of the line, keeps it readable over the basemap.
       map.addLayer({
@@ -559,7 +571,23 @@ export function MapView({
       map.addLayer({ id: LIT_OVERVIEW_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': 3 } })
       map.addLayer({ id: LIT_CASING_LAYER_ID, type: 'line', source: CASING_SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 6 } })
       map.addLayer({ id: LIT_LAYER_ID, type: 'line', source: SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': 4 } })
-      // Platforms run beside the track from STOP_MIN_ZOOM on, under the stations.
+      // Platforms sit under the lines and stations, from STOP_MIN_ZOOM on: areas as a fill with an
+      // outline, and platforms mapped as open ways as a dashed line beside the track.
+      map.addLayer({
+        id: PLATFORM_AREA_FILL_LAYER_ID,
+        type: 'fill',
+        source: PLATFORM_AREA_SOURCE_ID,
+        minzoom: STOP_MIN_ZOOM,
+        paint: { 'fill-color': ['get', 'colour'], 'fill-opacity': 0.18 },
+      }, CASING_LAYER_ID)
+      map.addLayer({
+        id: PLATFORM_AREA_LINE_LAYER_ID,
+        type: 'line',
+        source: PLATFORM_AREA_SOURCE_ID,
+        minzoom: STOP_MIN_ZOOM,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ['get', 'colour'], 'line-width': 1.5, 'line-opacity': 0.8 },
+      }, CASING_LAYER_ID)
       map.addLayer({
         id: PLATFORM_LAYER_ID,
         type: 'line',
@@ -567,7 +595,7 @@ export function MapView({
         minzoom: STOP_MIN_ZOOM,
         layout: { 'line-cap': 'butt', 'line-join': 'round' },
         paint: { 'line-color': ['get', 'colour'], 'line-width': 5, 'line-dasharray': [2, 1.5] },
-      })
+      }, CASING_LAYER_ID)
       // Stations sit under the lines. Zoomed out, one dot per station; from STOP_MIN_ZOOM on, one dot
       // per stop, so a station served by parallel tracks shows a dot on each.
       map.addLayer({

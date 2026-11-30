@@ -504,21 +504,56 @@ export function platformsOfStop(route: RouteSource, stop: Stop): Platform[] {
   })
 }
 
+export interface PolygonFeature {
+  type: 'Feature'
+  geometry: { type: 'Polygon'; coordinates: [number, number][][] }
+  properties: { colour: string }
+}
+
+export interface PolygonFeatureCollection {
+  type: 'FeatureCollection'
+  features: PolygonFeature[]
+}
+
+/** A platform outline that closes on itself: a closed way, drawn as an area. */
+function isClosed(outline: [number, number][]): boolean {
+  if (outline.length < 4) return false
+  const first = outline[0]
+  const last = outline[outline.length - 1]
+  return first[0] === last[0] && first[1] === last[1]
+}
+
 /**
- * One line per platform outline, in the colour of the first route (by id) that lists it. A platform
- * shared by several routes is drawn once. Platform nodes have no outline and are not drawn.
+ * The platform outlines of the routes, each once, in the colour of the first route (by id) that lists
+ * it. Platform nodes have no outline and are left out.
  */
-export function platformsToGeoJSON(routes: readonly RouteSource[]): LineFeatureCollection {
+function platformOutlines(routes: readonly RouteSource[]): { outline: [number, number][]; colour: string }[] {
   const seen = new Set<string>()
-  const features: LineFeature[] = []
+  const outlines: { outline: [number, number][]; colour: string }[] = []
   for (const route of [...routes].sort((a, b) => a.id - b.id)) {
     const { colour } = resolveColour(route.tags.colour)
     for (const platform of route.platforms ?? []) {
       if (!platform.outline || seen.has(platform.key)) continue
       seen.add(platform.key)
-      features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: platform.outline }, properties: { colour } })
+      outlines.push({ outline: platform.outline, colour })
     }
   }
+  return outlines
+}
+
+/** One line per open platform outline, drawn beside the track. Closed outlines are areas, see platformAreasToGeoJSON. */
+export function platformsToGeoJSON(routes: readonly RouteSource[]): LineFeatureCollection {
+  const features: LineFeature[] = platformOutlines(routes)
+    .filter(({ outline }) => !isClosed(outline))
+    .map(({ outline, colour }) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: outline }, properties: { colour } }))
+  return { type: 'FeatureCollection', features }
+}
+
+/** One filled area per closed platform outline, in the colour of the route that lists it first. */
+export function platformAreasToGeoJSON(routes: readonly RouteSource[]): PolygonFeatureCollection {
+  const features: PolygonFeature[] = platformOutlines(routes)
+    .filter(({ outline }) => isClosed(outline))
+    .map(({ outline, colour }) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [outline] }, properties: { colour } }))
   return { type: 'FeatureCollection', features }
 }
 

@@ -4,6 +4,7 @@ import {
   linesToGeoJSON,
   modeLabel,
   platformsOfStop,
+  platformAreasToGeoJSON,
   platformsToGeoJSON,
   stationDetails,
   sharedStationsToGeoJSON,
@@ -118,6 +119,17 @@ describe('platformsToGeoJSON and platformsOfStop', () => {
       type: 'FeatureCollection',
       features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: outline }, properties: { colour: '#ff0000' } }],
     })
+  })
+
+  it('draws a closed platform outline as an area, and leaves it out of the lines', () => {
+    const ring: [number, number][] = [[-43.2, -22.9], [-43.21, -22.9], [-43.21, -22.91], [-43.2, -22.9]]
+    const area = { key: 'w6', name: '', ref: '', lat: -22.905, lon: -43.205, outline: ring }
+    const routes = [route(2, '#00aa00', [area, platform])]
+    expect(platformAreasToGeoJSON(routes)).toEqual({
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: { colour: '#00aa00' } }],
+    })
+    expect(platformsToGeoJSON(routes).features.map((feature) => feature.geometry.coordinates)).toEqual([outline])
   })
 
   it('finds the platforms of a station by name, or by standing close to an unnamed stop', () => {
