@@ -133,6 +133,7 @@ export function LineView({ line, variants, onChooseVariant, onChooseStop, onBack
         />
       )}
       <RouteSelect variants={variants} currentId={current.id} onChoose={onChooseVariant} />
+      <div className="px-4 pt-2 pb-3">
       <Tabs value={section} onValueChange={(value) => setSection(value as Section)}>
         <TabsList aria-label="Route sections">
           <TabsTrigger value="stations">
@@ -144,6 +145,7 @@ export function LineView({ line, variants, onChooseVariant, onChooseStop, onBack
           </TabsTrigger>
         </TabsList>
       </Tabs>
+      </div>
 
       {section === 'stations' && <StationsSection stops={stops} variants={variants} current={current} onChooseStop={onChooseStop} />}
       {section === 'tags' && (
