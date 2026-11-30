@@ -264,6 +264,7 @@ export function StartScreen() {
             setSelectedStop(null)
             selectLine(null)
           }}
+          baseOf={(id) => drafts.pending.find((change) => change.relationId === id)?.base}
           onEdit={drafts.edit}
         />
       ) : (

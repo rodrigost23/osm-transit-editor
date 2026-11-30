@@ -36,11 +36,13 @@ interface LinePanelProps {
   onChooseVariant: (variant: RouteSource) => void
   onChooseStop: (stop: Stop) => void
   onBack: () => void
+  /** The server's tags for a relation before its pending edits, or undefined. */
+  baseOf: (relationId: number) => Record<string, string> | undefined
   /** Applies tags to a relation as an edit. The same coalesce key joins consecutive edits into one undo step. */
   onEdit: (relationId: number, current: Record<string, string>, tags: Record<string, string>, coalesce: string | null, name: string) => void
 }
 
-export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, onChooseStop, onBack, onEdit }: LinePanelProps) {
+export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, onChooseStop, onBack, baseOf, onEdit }: LinePanelProps) {
   const [section, setSection] = useState<Section>('stations')
   const [editingLine, setEditingLine] = useState(false)
   const [alsoRoutes, setAlsoRoutes] = useState(true)
@@ -108,7 +110,7 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
             <input type="checkbox" checked={alsoRoutes} onChange={(event) => setAlsoRoutes(event.target.checked)} />
             Also apply to the {variants.length} route{variants.length === 1 ? '' : 's'}
           </label>
-          <TagsForm key={master.id} id={master.id} tags={master.tags} set={MASTER_SET} loggedIn={loggedIn} label=" (master)" onEdit={editLine} />
+          <TagsForm key={master.id} id={master.id} tags={master.tags} base={baseOf(master.id)} set={MASTER_SET} loggedIn={loggedIn} label=" (master)" onEdit={editLine} />
         </div>
       )}
 
@@ -206,7 +208,7 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
 
       {section === 'tags' && (
         <div className="flex min-h-0 flex-1 flex-col">
-          <TagsForm key={current.id} id={current.id} tags={current.tags} set={ROUTE_SET} loggedIn={loggedIn} label="" onEdit={onEdit} />
+          <TagsForm key={current.id} id={current.id} tags={current.tags} base={baseOf(current.id)} set={ROUTE_SET} loggedIn={loggedIn} label="" onEdit={onEdit} />
         </div>
       )}
 

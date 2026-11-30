@@ -37,6 +37,8 @@ export function ColourSwatch({ value }: { value: string }) {
 }
 
 export interface TagsFormProps {
+  /** The tags on the server when this relation was first edited. Fields that differ are marked as changed. */
+  base?: Record<string, string>
   id: number
   tags: Record<string, string>
   set: FieldSet
@@ -50,7 +52,7 @@ export interface TagsFormProps {
 /** The tags in a fixed order, so equal tags compare equal as text. */
 const canon = (tags: Record<string, string>) => JSON.stringify(Object.entries(tags).sort(([a], [b]) => a.localeCompare(b)))
 
-export function TagsForm({ id, tags: current, set, loggedIn, label, onEdit }: TagsFormProps) {
+export function TagsForm({ id, tags: current, base, set, loggedIn, label, onEdit }: TagsFormProps) {
   const [fields, setFields] = useState(() => splitTags(current, set).fields)
   const [rows, setRows] = useState<Row[]>(() => extraRows(splitTags(current, set).extra))
   const [syncedId, setSyncedId] = useState(id)
@@ -88,6 +90,8 @@ export function TagsForm({ id, tags: current, set, loggedIn, label, onEdit }: Ta
   const renderField = (field: RouteField) => {
     const value = fields[field.key] ?? ''
     const id = `tag-${field.key}`
+    const was = base?.[field.key]
+    const changed = base !== undefined && (was ?? '') !== value
     return (
       <div key={field.key} className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-2">
         <label htmlFor={id} className="text-[12px] leading-4 font-semibold text-ink-muted" title={field.key}>
@@ -95,7 +99,7 @@ export function TagsForm({ id, tags: current, set, loggedIn, label, onEdit }: Ta
           {field.required && <span className="text-danger"> *</span>}
         </label>
         {field.kind === 'select' ? (
-          <select id={id} value={value} onChange={(event) => setField(field.key, event.target.value)} className={inputClass}>
+          <select id={id} value={value} onChange={(event) => setField(field.key, event.target.value)} className={cn(inputClass, changed && 'border-dashed border-warning bg-warning-tint')}>
             <option value="">—</option>
             {[...(field.options ?? []), ...(value && !field.options?.includes(value) ? [value] : [])].map((option) => (
               <option key={option} value={option}>
@@ -111,9 +115,17 @@ export function TagsForm({ id, tags: current, set, loggedIn, label, onEdit }: Ta
               value={value}
               placeholder={field.placeholder}
               onChange={(event) => setField(field.key, event.target.value)}
-              className={inputClass}
+              className={cn(inputClass, changed && 'border-dashed border-warning bg-warning-tint')}
             />
           </div>
+        )}
+        {changed && (
+          <p className="col-span-2 flex items-center justify-between gap-2 text-[11px] leading-4 text-warning">
+            <span>~ modified · was {was || '—'}</span>
+            <button type="button" className="cursor-pointer font-semibold underline" onClick={() => setField(field.key, was ?? '')}>
+              Revert
+            </button>
+          </p>
         )}
       </div>
     )
