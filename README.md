@@ -34,6 +34,12 @@ Copy `.env.example` to `.env` to change the base path or the OSM API and Nominat
 - `src/app`: app entry point and routing.
 - `tests/unit`: unit tests for `src/core`.
 
+## Logging in
+
+The chip at the top right shows whether you are logged in to OpenStreetMap. Log in sends you to openstreetmap.org with OAuth 2.0 (authorization code with PKCE, no client secret) and asks for the `read_prefs` and `write_api` scopes. The access token stays in this browser's local storage until you log out or OpenStreetMap refuses it.
+
+The redirect returns to `oauth-callback.html` next to the app, so the OAuth application must list that URL. For a deployment at `https://<user>.github.io/<repository>/` that is `https://<user>.github.io/<repository>/oauth-callback.html`. For local development it is `http://localhost:5173/oauth-callback.html`, and the two must match exactly.
+
 ## Deployment
 
 Every push to `main` runs CI (`.github/workflows/ci.yml`) and deploys to GitHub Pages (`.github/workflows/deploy.yml`). In the repository settings, set **Pages > Source** to **GitHub Actions**.

@@ -3,6 +3,12 @@
 export const config = {
   osmApiUrl: import.meta.env.VITE_OSM_API_URL,
   nominatimUrl: import.meta.env.VITE_NOMINATIM_URL,
+  /** The OpenStreetMap website, which serves the OAuth login pages and the token endpoint. */
+  osmWebUrl: import.meta.env.VITE_OSM_WEB_URL,
+  /** OAuth client id of the production application. It is public: the app is a public client with no secret. */
+  osmClientId: 'y9-pRJ4xyEfCE9W7X-U8aFCc2b0ONuGAfQoUK1BnASo',
+  /** Scopes asked at login: read the user's preferences and upload changes (write is not used yet). */
+  osmScopes: 'read_prefs write_api',
   /** Overpass mirrors, in order of preference. Used only when the OSM API cannot answer. */
   overpassUrls: import.meta.env.VITE_OVERPASS_URLS.split(',').map((url) => url.trim()).filter(Boolean),
   /** Minimum zoom to query lines. Matches the tile zoom used for the OSM map calls. */

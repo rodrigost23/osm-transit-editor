@@ -8,6 +8,7 @@ import { LOGO_IMAGE_ORIGINS } from './src/core/data/logo-origins.js'
 // Defaults for the data endpoints. Override them in .env (see .env.example).
 const endpointDefaults = {
   VITE_OSM_API_URL: 'https://api.openstreetmap.org',
+  VITE_OSM_WEB_URL: 'https://www.openstreetmap.org',
   VITE_NOMINATIM_URL: 'https://nominatim.openstreetmap.org',
 }
 type EndpointKey = keyof typeof endpointDefaults
@@ -75,6 +76,15 @@ export default defineConfig(({ mode }) => {
     // The deploy workflow sets VITE_BASE=/<repository>/ for GitHub Pages.
     base: env.VITE_BASE || '/',
     plugins: [react(), tailwindcss(), contentSecurityPolicy(endpoints, overpassList)],
+    build: {
+      rollupOptions: {
+        // The OAuth redirect lands on its own page, so the callback is a second entry point.
+        input: {
+          main: fileURLToPath(new URL('./index.html', import.meta.url)),
+          oauthCallback: fileURLToPath(new URL('./oauth-callback.html', import.meta.url)),
+        },
+      },
+    },
     define: {
       ...Object.fromEntries(
         Object.entries(endpoints).map(([key, value]) => [

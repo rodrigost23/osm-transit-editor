@@ -16,6 +16,7 @@ import { LineBadge } from '@/ui/components/LineBadge'
 import { NetworkLogo } from '@/ui/components/NetworkLogo'
 import { ModeIcon } from '@/ui/components/ModeIcon'
 import { Button } from '@/ui/components/ui/button'
+import { AccountChip } from '@/ui/auth/AccountChip'
 
 // A floating panel over the full-screen map. Place search goes to Nominatim on Enter and lists the matches.
 // The list shows the lines on screen, from the routes already loaded, so it needs no request.
@@ -200,6 +201,7 @@ export function StartScreen() {
         setModesOnMap={setModesOnMap}
         setLoading={setLoading}
       />
+      <AccountChip />
       {selectedRoute ? (
         <LinePanel
           line={selectedRoute}
