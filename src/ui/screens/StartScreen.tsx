@@ -164,6 +164,12 @@ export function StartScreen() {
     if (centre) setTarget({ ...centre, zoom: 13, id: Date.now() })
   }
 
+  // From the Changes panel: opens the line of a pending edit and moves the map to it.
+  const goToRelation = (relationId: number) => {
+    const route = known.find((candidate) => candidate.id === relationId)
+    if (route) chooseLine(lineVariants(known, route.id))
+  }
+
   // Moves the map to a place from the results and closes the list.
   const choosePlace = (place: Place) => {
     setResultsOpen(false)
@@ -246,6 +252,7 @@ export function StartScreen() {
           for (const change of changes) void cacheRef.current(change.relationId, change.tags, true)
         }}
         onReload={() => reloadRef.current()}
+        onGoTo={goToRelation}
       />
       {selectedRoute ? (
         <LinePanel

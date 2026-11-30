@@ -11,10 +11,12 @@ interface EditBarProps {
   /** Called after an upload, once the drafts are cleared, so the app can refresh its cached routes. */
   onUploaded: (changes: PendingChange[]) => void
   onReload: () => void
+  /** Opens a pending edit's line on the map. */
+  onGoTo: (relationId: number) => void
 }
 
 /** The global history pill (undo, redo, change count, save) at the top, and the Changes panel in the left column that lists every pending edit. */
-export function EditBar({ drafts, onUploaded, onReload }: EditBarProps) {
+export function EditBar({ drafts, onUploaded, onReload, onGoTo }: EditBarProps) {
   const [listOpen, setListOpen] = useState(false)
   const [uploading, setUploading] = useState(false)
   const count = drafts.pending.length
@@ -61,9 +63,14 @@ export function EditBar({ drafts, onUploaded, onReload }: EditBarProps) {
                   <p className="min-w-0 truncate text-[13px] font-semibold">
                     {change.name} <span className="ui-code font-normal text-ink-subtle">relation {change.relationId}</span>
                   </p>
-                  <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => drafts.discard(change.relationId)}>
-                    Revert
-                  </Button>
+                  <div className="flex shrink-0 gap-1">
+                    <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => onGoTo(change.relationId)}>
+                      Go to
+                    </Button>
+                    <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => drafts.discard(change.relationId)}>
+                      Revert
+                    </Button>
+                  </div>
                 </div>
                 <DiffList diff={change.diff} />
               </li>
