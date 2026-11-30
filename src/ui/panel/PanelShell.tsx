@@ -23,7 +23,7 @@ export function PanelShell({ label, header, footer, fill = false, children }: Pa
       )}
       style={{ width: PANEL_WIDTH }}
     >
-      <Panel aria-label={label} className="h-full w-full max-h-full">
+      <Panel aria-label={label} className="h-full w-full">
         {header}
         {children}
         {footer}
