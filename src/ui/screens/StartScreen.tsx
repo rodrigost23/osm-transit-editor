@@ -19,6 +19,8 @@ import { NetworkLogo } from '@/ui/components/NetworkLogo'
 import { ModeIcon } from '@/ui/components/ModeIcon'
 import { Button } from '@/ui/components/ui/button'
 import { AccountChip } from '@/ui/auth/AccountChip'
+import { resolvePanelView } from '@/core/map/panel-view'
+import { LeftColumn } from '@/ui/panel/LeftColumn'
 
 // A floating panel over the full-screen map. Place search goes to Nominatim on Enter and lists the matches.
 // The list shows the lines on screen, from the routes already loaded, so it needs no request.
@@ -104,14 +106,18 @@ export function StartScreen() {
   const variants = selectedRoute ? lineVariants(known, selectedRoute.id) : []
   const stationList = selectedRoute ? (selectedRoute.stops ?? []).filter((stop) => stop.name) : []
   const stationIndex = selectedStop ? stationList.findIndex((stop) => stop.key === selectedStop.key) : -1
+  const view = resolvePanelView({
+    hasLine: !!selectedRoute,
+    hasStation: !!selectedRoute && !!selectedStop && stationIndex >= 0,
+    changesOpen,
+    pendingCount: drafts.pending.length,
+  })
 
   // A station moves the map to it and opens its panel.
   const chooseStop = (stop: Stop) => {
     setSelectedStop(stop)
     setTarget({ lat: stop.lat, lon: stop.lon, zoom: 15, id: Date.now() })
   }
-
-
   // Every change of the selected line goes through here. Closing it (← Lines, or a click on the empty map)
   // returns the map to the view saved when the line was opened.
   // Opening a line fetches it again, so its tags are current even when the saved copy is old.
@@ -260,25 +266,9 @@ export function StartScreen() {
         open={changesOpen}
         onOpenChange={setChangesOpen}
       />
-      {selectedRoute && !changesOpen && !selectedStop ? (
-        <LinePanel
-          line={selectedRoute}
-          variants={variants}
-          selectedStopKey={null}
-          onChooseVariant={(variant) => {
-            setSelectedStop(null)
-            selectLine(variant.id)
-          }}
-          onChooseStop={chooseStop}
-          onBack={() => {
-            setSelectedStop(null)
-            selectLine(null)
-          }}
-          baseOf={(id) => drafts.pending.find((change) => change.relationId === id)?.base}
-          onEdit={drafts.edit}
-        />
-      ) : (
-        !changesOpen && (
+      <LeftColumn
+        view={view}
+        lines={
         <Panel size="md" className="absolute top-3 left-3 z-10 max-w-[calc(100%-24px)]">
           <div className="relative border-b border-border-subtle p-3" ref={searchRef}>
             <form onSubmit={search}>
@@ -439,9 +429,26 @@ export function StartScreen() {
             </p>
           </div>
         </Panel>
-        )
-      )}
-      {selectedRoute && selectedStop && stationIndex >= 0 && !changesOpen && (
+        }
+        line={selectedRoute ? (
+        <LinePanel
+          line={selectedRoute}
+          variants={variants}
+          selectedStopKey={null}
+          onChooseVariant={(variant) => {
+            setSelectedStop(null)
+            selectLine(variant.id)
+          }}
+          onChooseStop={chooseStop}
+          onBack={() => {
+            setSelectedStop(null)
+            selectLine(null)
+          }}
+          baseOf={(id) => drafts.pending.find((change) => change.relationId === id)?.base}
+          onEdit={drafts.edit}
+        />
+        ) : null}
+        station={selectedRoute && selectedStop && stationIndex >= 0 ? (
         <StationPanel
           stop={selectedStop}
           details={stationDetails(variants, selectedRoute, selectedStop)}
@@ -449,7 +456,8 @@ export function StartScreen() {
           total={stationList.length}
           onClose={() => setSelectedStop(null)}
         />
-      )}
+        ) : null}
+      />
     </>
   )
 }
