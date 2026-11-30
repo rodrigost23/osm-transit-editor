@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { stationDetails, modeLabel, type RouteSource, type Stop } from '@/core/data/geojson'
 import { lineColour, lineHeader } from '@/core/data/lines'
 import { resolveColour } from '@/core/data/colour'
+import { config } from '@/core/config'
 import { MASTER_SET, ROUTE_SET } from '@/core/osm/route-fields'
 import { checkTags, type TagEntry } from '@/core/osm/tags'
 import { loadToken } from '@/core/auth/storage'
@@ -18,6 +19,9 @@ import { ColourSwatch, TagsForm } from './TagsForm'
 import { cn } from '@/lib/utils'
 
 type Section = 'stations' | 'tags' | 'issues'
+
+/** The OSM web page of an element, so its id can be opened and checked. */
+const osmLink = (kind: string, id: number) => `${config.osmWebUrl.replace(/\/$/, '')}/${kind}/${id}`
 
 /** Tags that the routes of a line usually share. Edited on the line, they can be applied to every route as well. */
 const SHARED_KEYS = ['colour', 'network', 'operator']
@@ -79,7 +83,7 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
   }
 
   return (
-    <Panel size="lg" aria-label={displayLineName(header)} className="absolute top-16 right-3 bottom-3 z-10 flex max-w-[calc(100%-24px)] flex-col">
+    <Panel size="lg" aria-label={displayLineName(header)} className="absolute top-3 bottom-3 left-3 z-10 flex w-[400px] max-w-[calc(100%-24px)] flex-col">
       <header className="flex items-start gap-3 border-b border-border-subtle px-4 py-3">
         <LineBadge colour={colour} reference={header.tags.ref || '?'} className="mt-0.5 min-w-7 text-[13px]" />
         <div className="min-w-0 flex-1">
@@ -119,6 +123,20 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
         </div>
       )}
 
+      <p className="ui-code px-4 pt-2 text-[12px] text-ink-subtle">
+        Route{' '}
+        <a className="text-accent underline" href={osmLink('relation', current.id)} target="_blank" rel="noopener noreferrer">
+          {current.id}
+        </a>
+        {master && (
+          <>
+            {' · master '}
+            <a className="text-accent underline" href={osmLink('relation', master.id)} target="_blank" rel="noopener noreferrer">
+              {master.id}
+            </a>
+          </>
+        )}
+      </p>
       <div className="flex gap-3 border-b border-border-subtle px-4" role="tablist" aria-label="Routes">
         {variants.map((variant) => {
           const active = variant.id === current.id

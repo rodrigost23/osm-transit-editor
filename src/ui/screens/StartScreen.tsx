@@ -260,11 +260,11 @@ export function StartScreen() {
         open={changesOpen}
         onOpenChange={setChangesOpen}
       />
-      {selectedRoute ? (
+      {selectedRoute && !changesOpen && !selectedStop ? (
         <LinePanel
           line={selectedRoute}
           variants={variants}
-          selectedStopKey={selectedStop?.key ?? null}
+          selectedStopKey={null}
           onChooseVariant={(variant) => {
             setSelectedStop(null)
             selectLine(variant.id)
@@ -441,7 +441,7 @@ export function StartScreen() {
         </Panel>
         )
       )}
-      {selectedRoute && selectedStop && stationIndex >= 0 && (
+      {selectedRoute && selectedStop && stationIndex >= 0 && !changesOpen && (
         <StationPanel
           stop={selectedStop}
           details={stationDetails(variants, selectedRoute, selectedStop)}

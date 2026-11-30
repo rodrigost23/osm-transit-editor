@@ -32,7 +32,7 @@ function PlatformRow({ platform, note, dashed = false }: { platform: Platform; n
 export function StationPanel({ stop, details, position, total, onClose }: StationPanelProps) {
   const otherPlatforms = details.otherPlatforms
   return (
-    <Panel size="sm" aria-label={stop.name} className="absolute top-3 right-3 z-10 max-w-[calc(100%-24px)]">
+    <Panel size="sm" aria-label={stop.name} className="absolute top-3 left-3 z-10 w-[400px] max-w-[calc(100%-24px)]">
       <div className="flex items-start gap-2 px-4 pt-3 pb-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-[16px] leading-6 font-semibold">{displayStopName(stop.name)}</h2>
