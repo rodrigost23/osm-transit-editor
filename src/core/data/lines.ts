@@ -71,3 +71,47 @@ export function routeCentre(route: RouteSource): { lat: number; lon: number } | 
   const lat = points.reduce((sum, [, y]) => sum + y, 0) / points.length
   return { lat, lon }
 }
+
+/** The network of a line: its network tag, then its operator, or '' when neither is tagged. */
+export function lineNetwork(route: RouteSource): string {
+  const tags = lineHeader(route).tags
+  return tags.network || tags.operator || ''
+}
+
+/** The order of the modes in a network: metro, then train, monorail, light rail and tram, then the rest. */
+const MODE_ORDER = ['subway', 'train', 'monorail', 'light_rail', 'tram', 'bus', 'ferry']
+
+/** A network's lines, in the order they are listed. The network name is '' for lines with no network. */
+export interface NetworkGroup {
+  network: string
+  lines: RouteSource[][]
+}
+
+/**
+ * The lines grouped by network: networks in name order, and inside each network the lines by mode
+ * (in MODE_ORDER) and then by ref. Lines with no network come last, in one group.
+ */
+export function groupByNetwork(lines: readonly RouteSource[][]): NetworkGroup[] {
+  const byNetwork = new Map<string, RouteSource[][]>()
+  for (const line of lines) {
+    const network = lineNetwork(line[0])
+    byNetwork.set(network, [...(byNetwork.get(network) ?? []), line])
+  }
+  const modeRank = (mode: string | undefined) => {
+    const at = MODE_ORDER.indexOf(mode ?? '')
+    return at === -1 ? MODE_ORDER.length : at
+  }
+  const ref = (line: RouteSource[]) => lineHeader(line[0]).tags.ref ?? ''
+  const groups = [...byNetwork.keys()]
+    .filter((network) => network !== '')
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+    .map((network) => ({ network, lines: byNetwork.get(network) ?? [] }))
+  if (byNetwork.has('')) groups.push({ network: '', lines: byNetwork.get('') ?? [] })
+  for (const group of groups) {
+    group.lines.sort(
+      (a, b) =>
+        modeRank(a[0].tags.route) - modeRank(b[0].tags.route) || ref(a).localeCompare(ref(b), undefined, { numeric: true, sensitivity: 'base' }),
+    )
+  }
+  return groups
+}
