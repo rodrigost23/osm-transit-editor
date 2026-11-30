@@ -231,9 +231,17 @@ export function MapView({
     // A route loaded from the server shows its pending edits. If the server's tags are not what the edits started from, the edits are dropped.
     const adopt = (route: RouteSource): RouteSource => {
       const view = draftRef.current
-      if (view.serverChanged(route.id, route.tags)) return route
-      const pending = view.tags(route.id)
-      return pending ? { ...route, tags: pending } : route
+      let adopted = route
+      if (!view.serverChanged(route.id, route.tags)) {
+        const pending = view.tags(route.id)
+        if (pending) adopted = { ...adopted, tags: pending }
+      }
+      const master = route.master
+      if (master && !view.serverChanged(master.id, master.tags)) {
+        const pending = view.tags(master.id)
+        if (pending) adopted = { ...adopted, master: { ...master, tags: pending } }
+      }
+      return adopted
     }
     // The routes last drawn, so the stations can move with their lanes when the zoom changes.
     let shownRoutes: RouteSource[] = []
@@ -359,14 +367,21 @@ export function MapView({
     reloadRef.current = () => void loadLines(true)
     cacheRef.current = (id, tags, persist) => {
       const route = seen.get(id)
-      if (route) {
-        seen.set(id, { ...route, tags })
+      // The relation is a route, or the route_master of some of the routes loaded.
+      const ofMaster = [...seen.values()].filter((candidate) => candidate.master?.id === id)
+      if (route) seen.set(id, { ...route, tags })
+      for (const candidate of ofMaster) {
+        const current = seen.get(candidate.id) ?? candidate
+        if (current.master) seen.set(candidate.id, { ...current, master: { ...current.master, tags } })
+      }
+      if (route || ofMaster.length > 0) {
         setKnown([...seen.values()])
         const routes = [...seen.values()]
         const next = drawn.next(routes.filter(shownMode))
         if (next) show(routes, next)
       }
-      return persist ? loader.updateRouteTags(id, tags) : Promise.resolve()
+      if (!persist) return Promise.resolve()
+      return Promise.all([route ? loader.updateRouteTags(id, tags) : undefined, ...ofMaster.map((candidate) => loader.updateMasterTags(candidate.id, tags))]).then(() => undefined)
     }
     viewRef.current = () => {
       const centre = map.getCenter()

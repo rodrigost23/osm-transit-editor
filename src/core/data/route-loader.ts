@@ -562,6 +562,18 @@ export class RouteLoader {
     await this.store.set(key, { value: { ...saved.value, tags }, savedAt: saved.savedAt })
   }
 
+  /** Replaces the tags of a route's route_master in the saved route and master entries, after an upload. */
+  async updateMasterTags(routeId: number, tags: Record<string, string>): Promise<void> {
+    const route = await this.store.get(routeKey(routeId)).catch(() => undefined)
+    if (route && isRoute(route.value) && route.value.master) {
+      await this.store.set(routeKey(routeId), { value: { ...route.value, master: { ...route.value.master, tags } }, savedAt: route.savedAt })
+    }
+    const entry = await this.store.get(masterKey(routeId)).catch(() => undefined)
+    if (entry && isMasterEntry(entry.value) && entry.value.master) {
+      await this.store.set(masterKey(routeId), { value: { master: { ...entry.value.master, tags } }, savedAt: entry.savedAt })
+    }
+  }
+
   route(id: number, signal: AbortSignal): Promise<RouteSource> {
     return this.withMaster((routeId, s) => this.fetchRouteOsm(routeId, s))(id, signal)
   }

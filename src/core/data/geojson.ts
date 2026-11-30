@@ -86,7 +86,7 @@ export class RouteChangeTracker {
   /** The collection to draw, or null when it holds the same routes as the last one drawn. */
   next(routes: readonly RouteSource[]): RouteCollection | null {
     const sorted = [...routes].sort((a, b) => a.id - b.id)
-    const key = sorted.map((route) => `${route.id}:${JSON.stringify(route.tags)}`).join(',')
+    const key = sorted.map((route) => `${route.id}:${JSON.stringify(route.tags)}:${JSON.stringify(route.master?.tags ?? null)}`).join(',')
     if (key === this.lastKey) return null
     this.lastKey = key
     return routesToGeoJSON(sorted)

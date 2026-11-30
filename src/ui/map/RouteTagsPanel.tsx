@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import type { RouteSource } from '@/core/data/geojson'
 import { resolveColour } from '@/core/data/colour'
-import { isColourKey, joinTags, missingRequired, ROUTE_FIELDS, splitTags, withAutoTags, type RouteField } from '@/core/osm/route-fields'
+import { isColourKey, joinTags, MASTER_SET, missingRequired, ROUTE_SET, splitTags, withAutoTags, type FieldSet, type RouteField } from '@/core/osm/route-fields'
 import { checkTags, entriesToTags, type TagEntry } from '@/core/osm/tags'
 import { loadToken } from '@/core/auth/storage'
 import { browserStorage } from '@/ui/auth/browser-storage'
@@ -40,8 +40,13 @@ function ColourSwatch({ value }: { value: string }) {
   )
 }
 
-interface RouteTagsPanelProps {
-  line: RouteSource
+interface TagsFormProps {
+  id: number
+  tags: Record<string, string>
+  set: FieldSet
+  loggedIn: boolean
+  /** Added to the edit's name in the list of edits. */
+  label: string
   /** Applies the tags to the relation as an edit. The same coalesce key joins consecutive edits into one undo step. */
   onEdit: (relationId: number, current: Record<string, string>, tags: Record<string, string>, coalesce: string | null, name: string) => void
 }
@@ -49,41 +54,40 @@ interface RouteTagsPanelProps {
 /** The tags in a fixed order, so equal tags compare equal as text. */
 const canon = (tags: Record<string, string>) => JSON.stringify(Object.entries(tags).sort(([a], [b]) => a.localeCompare(b)))
 
-export function RouteTagsPanel({ line, onEdit }: RouteTagsPanelProps) {
-  const [fields, setFields] = useState(() => splitTags(line.tags).fields)
-  const [rows, setRows] = useState<Row[]>(() => extraRows(splitTags(line.tags).extra))
-  const [syncedId, setSyncedId] = useState(line.id)
+function TagsForm({ id, tags: current, set, loggedIn, label, onEdit }: TagsFormProps) {
+  const [fields, setFields] = useState(() => splitTags(current, set).fields)
+  const [rows, setRows] = useState<Row[]>(() => extraRows(splitTags(current, set).extra))
+  const [syncedId, setSyncedId] = useState(id)
   // The tags this form last applied. The form only starts again when the tags change some other way, such as undo.
-  const [applied, setApplied] = useState(() => canon(line.tags))
-  const [loggedIn] = useState(() => loadToken(browserStorage('localStorage')) !== null)
+  const [applied, setApplied] = useState(() => canon(current))
 
-  if (syncedId !== line.id || applied !== canon(line.tags)) {
-    const split = splitTags(line.tags)
-    setSyncedId(line.id)
-    setApplied(canon(line.tags))
+  if (syncedId !== id || applied !== canon(current)) {
+    const split = splitTags(current, set)
+    setSyncedId(id)
+    setApplied(canon(current))
     setFields(split.fields)
     setRows(extraRows(split.extra))
   }
 
-  const entries = joinTags(fields, rows.map(({ key, value }) => ({ key, value })))
+  const entries = joinTags(fields, rows.map(({ key, value }) => ({ key, value })), set)
   const issues = checkTags(entries)
-  const warnings = [...missingRequired(fields), ...issues.warnings]
+  const warnings = [...missingRequired(fields, set), ...issues.warnings]
 
   /** Shows the new form values and, unless a value is not allowed, applies them as an edit. */
   const change = (nextFields: Record<string, string>, nextRows: Row[], coalesce: string | null) => {
     setFields(nextFields)
     setRows(nextRows)
-    const nextEntries = joinTags(nextFields, nextRows.map(({ key, value }) => ({ key, value })))
+    const nextEntries = joinTags(nextFields, nextRows.map(({ key, value }) => ({ key, value })), set)
     if (checkTags(nextEntries).errors.length > 0) return
-    const tags = withAutoTags(entriesToTags(nextEntries))
+    const next = withAutoTags(entriesToTags(nextEntries), set)
     // Tags the line already has change nothing, so the form keeps what was typed.
-    if (canon(tags) !== canon(line.tags)) setApplied(canon(tags))
-    onEdit(line.id, line.tags, tags, coalesce, tags.name || tags.ref || `Relation ${line.id}`)
+    if (canon(next) !== canon(current)) setApplied(canon(next))
+    onEdit(id, current, next, coalesce, `${next.name || next.ref || `Relation ${id}`}${label}`)
   }
 
   const setField = (key: string, value: string) => change({ ...fields, [key]: value }, rows, key)
-  const update = (id: number, patch: Partial<TagEntry>) =>
-    change(fields, rows.map((row) => (row.id === id ? { ...row, ...patch } : row)), `row:${id}`)
+  const update = (rowId: number, patch: Partial<TagEntry>) =>
+    change(fields, rows.map((row) => (row.id === rowId ? { ...row, ...patch } : row)), `row:${rowId}`)
 
   const renderField = (field: RouteField) => {
     const value = fields[field.key] ?? ''
@@ -120,12 +124,7 @@ export function RouteTagsPanel({ line, onEdit }: RouteTagsPanelProps) {
   }
 
   return (
-    <Panel size="md" aria-label="Route tags" className="absolute top-16 right-3 bottom-3 z-10 max-w-[calc(100%-24px)]">
-      <header className="border-b border-border-subtle px-4 py-3">
-        <h2 className="text-[15px] leading-6 font-semibold">Route tags</h2>
-        <p className="ui-code truncate text-ink-subtle">relation {line.id}</p>
-      </header>
-
+    <>
       {!loggedIn && (
         <p className="border-b border-border-subtle px-4 py-2 text-[13px] text-ink-muted">
           Log in with OpenStreetMap (top right) to edit these tags.
@@ -136,15 +135,15 @@ export function RouteTagsPanel({ line, onEdit }: RouteTagsPanelProps) {
         {!loggedIn && (
           <table className="ui-code w-full table-fixed">
             <tbody>
-              {Object.keys(line.tags)
+              {Object.keys(current)
                 .sort()
                 .map((key) => (
                   <tr key={key} className="align-top">
                     <th className="w-2/5 py-0.5 pr-2 text-left font-semibold break-all">{key}</th>
                     <td className="py-0.5 break-all">
                       <span className="flex items-start gap-1.5">
-                        {isColourKey(key) && <ColourSwatch value={line.tags[key]} />}
-                        <span>{line.tags[key]}</span>
+                        {isColourKey(key) && <ColourSwatch value={current[key]} />}
+                        <span>{current[key]}</span>
                       </span>
                     </td>
                   </tr>
@@ -155,7 +154,7 @@ export function RouteTagsPanel({ line, onEdit }: RouteTagsPanelProps) {
 
         {loggedIn && (
           <>
-            <section className="space-y-2">{ROUTE_FIELDS.map(renderField)}</section>
+            <section className="space-y-2">{set.fields.map(renderField)}</section>
             <section className="space-y-2">
               <h3 className="ui-overline">Additional tags</h3>
               {rows.map((row) => (
@@ -203,6 +202,56 @@ export function RouteTagsPanel({ line, onEdit }: RouteTagsPanelProps) {
           </>
         )}
       </div>
+    </>
+  )
+}
+
+interface RouteTagsPanelProps {
+  line: RouteSource
+  /** Applies the tags to the relation as an edit. The same coalesce key joins consecutive edits into one undo step. */
+  onEdit: (relationId: number, current: Record<string, string>, tags: Record<string, string>, coalesce: string | null, name: string) => void
+}
+
+/** The tags of the selected route and of its route_master, when it has one. */
+export function RouteTagsPanel({ line, onEdit }: RouteTagsPanelProps) {
+  const [loggedIn] = useState(() => loadToken(browserStorage('localStorage')) !== null)
+  const [showMaster, setShowMaster] = useState(false)
+  const master = line.master ?? null
+  const onMaster = showMaster && master !== null
+  return (
+    <Panel size="md" aria-label="Route tags" className="absolute top-16 right-3 bottom-3 z-10 max-w-[calc(100%-24px)]">
+      <header className="border-b border-border-subtle px-4 py-3">
+        <h2 className="text-[15px] leading-6 font-semibold">{onMaster ? 'Route master tags' : 'Route tags'}</h2>
+        <p className="ui-code truncate text-ink-subtle">relation {onMaster ? master.id : line.id}</p>
+      </header>
+      {master && (
+        <div className="border-b border-border-subtle p-2">
+          <div className="flex gap-0.5 rounded-lg bg-surface-sunken p-0.5" role="group" aria-label="Relation to edit">
+            {[
+              { label: 'Route', master: false },
+              { label: 'Route master', master: true },
+            ].map((tab) => (
+              <button
+                key={tab.label}
+                type="button"
+                aria-pressed={onMaster === tab.master}
+                onClick={() => setShowMaster(tab.master)}
+                className={cn(
+                  'h-7 flex-1 cursor-pointer rounded-md border px-2 text-[12px] leading-4 font-medium focus-visible:outline-none focus-visible:shadow-focus',
+                  onMaster === tab.master ? 'border-transparent bg-surface font-semibold text-ink shadow-control' : 'border-transparent text-ink-muted hover:text-ink',
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {onMaster ? (
+        <TagsForm key={master.id} id={master.id} tags={master.tags} set={MASTER_SET} loggedIn={loggedIn} label=" (master)" onEdit={onEdit} />
+      ) : (
+        <TagsForm key={line.id} id={line.id} tags={line.tags} set={ROUTE_SET} loggedIn={loggedIn} label="" onEdit={onEdit} />
+      )}
     </Panel>
   )
 }
