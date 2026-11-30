@@ -110,7 +110,7 @@ export function UploadDialog({ changes, onClose, onSaved, onReload, onResolve }:
       <Panel size="md" role="dialog" aria-modal="true" aria-labelledby="upload-title" className="max-h-full">
         <header className="border-b border-border-subtle px-4 py-3">
           <h3 id="upload-title" className="text-[15px] leading-6 font-semibold">
-            {result ? 'Changes saved' : `Review ${countEdits(changes)} change${countEdits(changes) === 1 ? '' : 's'} in ${changes.length} relation${changes.length === 1 ? '' : 's'}`}
+            {result ? '✓ Saved to OpenStreetMap' : `Review ${countEdits(changes)} change${countEdits(changes) === 1 ? '' : 's'} in ${changes.length} relation${changes.length === 1 ? '' : 's'}`}
           </h3>
           <p className="text-[12px] text-ink-subtle">Saved to OpenStreetMap as one changeset.</p>
         </header>
@@ -119,7 +119,7 @@ export function UploadDialog({ changes, onClose, onSaved, onReload, onResolve }:
           {result ? (
             <div className="space-y-2">
               <p>
-                Saved in changeset <span className="ui-code font-semibold">{result.changesetId}</span>.
+                Changeset <span className="ui-code font-semibold">{result.changesetId}</span> · {changes.length} relation{changes.length === 1 ? '' : 's'} in one changeset.
               </p>
               {result.closeFailed && <p className="text-ink-muted">The changeset could not be closed now. OpenStreetMap closes it on its own later.</p>}
               <ul className="space-y-1">
