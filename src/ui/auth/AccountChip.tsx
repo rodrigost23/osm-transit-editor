@@ -1,6 +1,5 @@
-import { useCallback, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { useDismiss } from '@/ui/components/useDismiss'
 import { useOsmAccount } from './useOsmAccount'
 
 // A small chip at the top right, beside the map's zoom control. Logged out, the chip itself starts the login.
@@ -10,10 +9,23 @@ export function AccountChip() {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const menuOpen = open && account.status === 'in'
-  const closeMenu = useCallback(() => setOpen(false), [])
 
   // A click outside the chip, or Escape, closes the menu.
-  useDismiss(rootRef, menuOpen, closeMenu)
+  useEffect(() => {
+    if (!menuOpen) return
+    const onPointer = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [menuOpen])
 
   const chipClass =
     'flex h-8 max-w-full cursor-pointer items-center gap-2 rounded-full border border-border bg-surface px-3 text-[13px] leading-5 font-medium text-ink shadow-popover transition-colors duration-120 ease-out hover:bg-surface-hover focus-visible:outline-none focus-visible:shadow-focus disabled:cursor-progress disabled:text-ink-subtle'
