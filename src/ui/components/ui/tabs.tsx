@@ -12,7 +12,7 @@ function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimi
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
-      className={cn("flex items-center gap-5 border-b border-border-subtle bg-transparent px-4", className)}
+      className={cn("inline-flex items-center gap-0.5 rounded-lg bg-surface-sunken p-0.5", className)}
       {...props}
     />
   )
@@ -23,7 +23,7 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "-mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 border-transparent py-2 text-[13px] leading-5 whitespace-nowrap text-ink-muted transition-colors duration-120 ease-out hover:text-ink focus-visible:shadow-focus focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-accent data-[state=active]:font-semibold data-[state=active]:text-ink [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-2 text-[12px] leading-4 font-medium whitespace-nowrap text-ink-muted transition-colors duration-120 ease-out hover:text-ink focus-visible:shadow-focus focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-surface data-[state=active]:font-semibold data-[state=active]:text-ink data-[state=active]:shadow-control [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}
