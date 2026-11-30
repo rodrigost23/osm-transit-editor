@@ -1,6 +1,6 @@
 import { resolveColour } from './colour'
 import { groupLines, lineKey } from './lines'
-import { sharedTrackColours, type Run } from './parallel'
+import { laneOffset, sharedTrackColours, type Run } from './parallel'
 
 /** A station or platform of a route, as one point. */
 export interface Stop {
@@ -100,7 +100,7 @@ export class RouteChangeTracker {
   }
 }
 
-/** The name of the image of a station dot striped in the given colours. */
+/** The name of the image of a station dot in the given colours, the top line first. */
 export function dotImageName(colours: readonly string[]): string {
   return `dot-${colours.join('-')}`
 }
@@ -162,47 +162,6 @@ export function stationName(name: string): string {
   return name.replace(/\s+-\s+Sentido\b.*$/i, '').trim()
 }
 
-/** Below this zoom, lines running along one track are merged into one striped piece. */
-const PARALLEL_MAX_ZOOM = 14
-
-export interface SharedWayProperties {
-  /** The colours of the lines that use the way, in route order, each once. */
-  colours: string[]
-  /** The name of the way's stripe image, from its colours. */
-  image: string
-}
-
-/**
- * The ways used by more than one line, for the close-up view, where lines are drawn on their own tracks.
- * Each carries the colours of the lines using it, so it is drawn with diagonal stripes over the lines.
- * Ways used by one line only, or by several routes of the same line, are left out.
- */
-export function sharedWaysToGeoJSON(routes: readonly RouteSource[]): {
-  type: 'FeatureCollection'
-  features: { type: 'Feature'; geometry: { type: 'LineString'; coordinates: [number, number][] }; properties: SharedWayProperties }[]
-} {
-  const counts = sharedWayCounts(routes)
-  const ways = new Map<number, { coordinates: [number, number][]; colours: string[] }>()
-  for (const route of [...routes].sort((a, b) => a.id - b.id)) {
-    const { colour } = resolveColour(route.tags.colour)
-    route.lines.forEach((line, at) => {
-      const way = route.ways?.[at]
-      if (way === undefined || line.length < 2 || (counts.get(way) ?? 0) < 2) return
-      const entry = ways.get(way) ?? { coordinates: line, colours: [] }
-      if (!entry.colours.includes(colour)) entry.colours.push(colour)
-      ways.set(way, entry)
-    })
-  }
-  const features = [...ways.values()]
-    .filter((way) => way.colours.length > 1)
-    .map((way) => ({
-      type: 'Feature' as const,
-      geometry: { type: 'LineString' as const, coordinates: way.coordinates },
-      properties: { colours: way.colours, image: `stripe-${way.colours.join('-')}` },
-    }))
-  return { type: 'FeatureCollection', features }
-}
-
 /** Black or white, whichever reads better on a hex colour from resolveColour. */
 export function contrastText(colour: string): '#000000' | '#ffffff' {
   const hex = colour.slice(1)
@@ -235,11 +194,8 @@ export interface OverviewFeature {
   type: 'Feature'
   geometry: { type: 'LineString'; coordinates: [number, number][] }
   properties: RouteProperties & {
-    /** The colours drawn on this piece: one, or several when lines run along it as one track, striped. */
-    colours: string[]
-    /** True when the piece is striped, drawn with the stripe image named by `image`. */
-    striped: boolean
-    image: string
+    /** Screen offset, in pixels, of the lane the line runs in on its track: 0 when the line is alone there. */
+    offset: number
   }
 }
 
@@ -319,8 +275,8 @@ export function lineColourTag(group: readonly RouteSource[]): string | undefined
 }
 
 /**
- * The lines of the zoomed-out view: the main route of each line, one piece per way. Below PARALLEL_MAX_ZOOM,
- * pieces of different lines that run along one track are drawn once, striped in the colours of all of them.
+ * The lines of the zoomed-out view: the main route of each line, one piece per way. Pieces of different lines
+ * that run along one track, within a few pixels, are put in parallel lanes, LANE_SPACING pixels apart.
  */
 export function linesToGeoJSON(routes: readonly RouteSource[], zoom = 12): OverviewCollection {
   const parts: { first: RouteSource; colour: string; valid: boolean; coordinates: [number, number][] }[] = []
@@ -333,10 +289,11 @@ export function linesToGeoJSON(routes: readonly RouteSource[], zoom = 12): Overv
     }
   }
   const runs: Run[] = parts.map((part) => ({ line: lineKey(part.first), colour: part.colour, coordinates: part.coordinates }))
-  const colours = zoom < PARALLEL_MAX_ZOOM ? sharedTrackColours(runs, zoom) : runs.map((run) => [run.colour])
+  const tracks = sharedTrackColours(runs, zoom)
   const features: OverviewFeature[] = parts.map((part, index) => {
     const first = part.first
-    const pieceColours = colours[index]
+    const track = tracks[index]
+    const lane = Math.max(0, track.indexOf(part.colour))
     return {
       type: 'Feature',
       geometry: { type: 'LineString', coordinates: part.coordinates },
@@ -348,9 +305,7 @@ export function linesToGeoJSON(routes: readonly RouteSource[], zoom = 12): Overv
         operator: first.tags.operator ?? '',
         colour: part.colour,
         colourValid: part.valid,
-        colours: pieceColours,
-        striped: pieceColours.length > 1,
-        image: `stripe-${pieceColours.join('-')}`,
+        offset: laneOffset(lane, track.length),
       },
     }
   })
@@ -361,7 +316,7 @@ export interface SharedStationProperties {
   /** The colours of the first two lines that serve the station, in line order. */
   colourA: string
   colourB: string
-  /** The colours of every line that serves the station, in line order: the stripes of its shape. */
+  /** The colours of every line that serves the station, in line order: the colours of its capsule. */
   colours: string[]
   /** The name of the station's shape image, from its colours. */
   image: string
@@ -570,7 +525,7 @@ export function stationDetails(variants: readonly RouteSource[], route: RouteSou
 
 /**
  * The routes with only the lines that no other line uses: the parts that get a casing. A way shared by
- * several lines carries no casing, so no light outline shows around a stripe.
+ * several lines carries no casing, so no light outline shows around a lane.
  */
 export function unsharedRoutes(routes: readonly RouteSource[]): RouteSource[] {
   const counts = sharedWayCounts(routes)
