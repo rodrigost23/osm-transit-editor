@@ -5,6 +5,8 @@ import type { Entry, Store } from './store'
 // P154 is the line's icon and is never used. From a line the lookup follows the item's links
 // to a network and takes the logo of that.
 
+export { LOGO_IMAGE_ORIGINS } from './logo-origins'
+
 const WIKIDATA_API = 'https://www.wikidata.org/w/api.php'
 const COMMONS_FILE = 'https://commons.wikimedia.org/wiki/Special:FilePath/'
 /** Properties that lead from a line to its network: transport network, part of, operator, owned by. */

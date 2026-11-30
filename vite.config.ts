@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { loadEnv, type Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { LOGO_IMAGE_ORIGINS } from './src/core/data/logo-origins.js'
 
 // Defaults for the data endpoints. Override them in .env (see .env.example).
 const endpointDefaults = {
@@ -26,7 +27,6 @@ const basemapOrigin = 'https://tiles.openfreemap.org'
 
 // Wikidata names a network's logo and Wikimedia Commons serves it (see src/core/data/logos.ts).
 const wikidataOrigin = 'https://www.wikidata.org'
-const logoImageOrigins = ['https://commons.wikimedia.org', 'https://upload.wikimedia.org']
 
 // Builds the Content Security Policy, with connect-src limited to the
 // configured endpoints. Applied to production builds only, because the Vite
@@ -44,7 +44,7 @@ function contentSecurityPolicy(endpoints: Record<EndpointKey, string>, overpassU
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    `img-src 'self' data: blob: ${logoImageOrigins.join(' ')}`,
+    `img-src 'self' data: blob: ${LOGO_IMAGE_ORIGINS.join(' ')}`,
     "worker-src 'self' blob:",
     `connect-src ${[...connectSrc].join(' ')}`,
   ].join('; ')

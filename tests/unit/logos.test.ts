@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findLogoFile, logoUrl, networkLogo, type FetchLike } from '@/core/data/logos'
+import { findLogoFile, LOGO_IMAGE_ORIGINS, logoUrl, networkLogo, type FetchLike } from '@/core/data/logos'
 import { MemoryStore } from '@/core/data/store'
 
 type Claims = Record<string, unknown[]>
@@ -70,5 +70,13 @@ describe('networkLogo', () => {
 describe('logoUrl', () => {
   it('asks Commons for the file at the given width', () => {
     expect(logoUrl('Logo MetroRio(2018)2.svg', 80)).toBe('https://commons.wikimedia.org/wiki/Special:FilePath/Logo%20MetroRio(2018)2.svg?width=80')
+  })
+})
+
+describe('LOGO_IMAGE_ORIGINS', () => {
+  it('allows the thumbnail host that a scaled logo is redirected to', () => {
+    // Special:FilePath ends on thumb.wikimedia.org for a scaled image. Without it in img-src the logo is never shown.
+    expect(LOGO_IMAGE_ORIGINS).toContain('https://thumb.wikimedia.org')
+    expect(LOGO_IMAGE_ORIGINS).toContain(new URL(logoUrl('Logo MetroRio(2018)2.svg', 84)).origin)
   })
 })
