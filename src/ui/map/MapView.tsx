@@ -54,6 +54,11 @@ const SOURCE_ID = 'transit-routes'
 const CASING_LAYER_ID = 'routes-casing'
 const OVERVIEW_CASING_LAYER_ID = 'transit-overview-casing'
 const LAYER_ID = 'transit-routes-line'
+// Copies of the lit lines, drawn over the dimmed ones, so a hovered or selected line is on top of them.
+const LIT_CASING_LAYER_ID = 'routes-casing-lit'
+const LIT_LAYER_ID = 'transit-routes-line-lit'
+const LIT_OVERVIEW_CASING_LAYER_ID = 'transit-overview-casing-lit'
+const LIT_OVERVIEW_LAYER_ID = 'transit-overview-line-lit'
 // Zoomed out, one line per route name, drawn from the visible zoom up to the zoom where routes take over.
 const OVERVIEW_SOURCE_ID = 'transit-overview'
 const OVERVIEW_LAYER_ID = 'transit-overview-line'
@@ -458,6 +463,14 @@ export function MapView({
       map.setPaintProperty(CASING_LAYER_ID, 'line-width', lineWidth(4, 4))
       map.setPaintProperty(LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(LAYER_ID, 'line-width', lineWidth(4))
+      // The lit lines are drawn again on top, at full opacity. Nothing is lit: the filter matches no line.
+      const lit = litLines(highlight)
+      const litFilter: maplibregl.FilterSpecification = lit.length > 0 ? (['any', ...lit] as maplibregl.FilterSpecification) : ['==', 1, 0]
+      const litCasingFilter = ['all', ['get', 'hasCasing'], litFilter] as unknown as maplibregl.FilterSpecification
+      map.setFilter(LIT_OVERVIEW_CASING_LAYER_ID, litCasingFilter)
+      map.setFilter(LIT_OVERVIEW_LAYER_ID, litFilter)
+      map.setFilter(LIT_CASING_LAYER_ID, litCasingFilter)
+      map.setFilter(LIT_LAYER_ID, litFilter)
       map.setPaintProperty(PILL_LAYER_ID, 'icon-opacity', stationOpacity)
       map.setPaintProperty(PLATFORM_LAYER_ID, 'line-opacity', stationOpacity)
       map.setPaintProperty(STOP_LAYER_ID, 'circle-opacity', stationOpacity)
@@ -523,6 +536,12 @@ export function MapView({
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': ['get', 'colour'], 'line-width': 4 },
       })
+      // Lit lines on top: the same lines again, filtered to the selected and hovered ones, at full opacity.
+      const noneLit: maplibregl.FilterSpecification = ['==', 1, 0]
+      map.addLayer({ id: LIT_OVERVIEW_CASING_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 5 } })
+      map.addLayer({ id: LIT_OVERVIEW_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': 3 } })
+      map.addLayer({ id: LIT_CASING_LAYER_ID, type: 'line', source: SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 8 } })
+      map.addLayer({ id: LIT_LAYER_ID, type: 'line', source: SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': 4 } })
       // Platforms run beside the track from STOP_MIN_ZOOM on, under the stations.
       map.addLayer({
         id: PLATFORM_LAYER_ID,
