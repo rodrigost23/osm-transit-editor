@@ -129,9 +129,9 @@ export function TagsForm({ id, tags: current, base, set, loggedIn, label, onEdit
         {changed && (
           <p className="col-span-2 flex items-center justify-between gap-2 text-[11px] leading-4 text-warning">
             <span>~ modified · was {was || '—'}</span>
-            <button type="button" className="cursor-pointer font-semibold underline" onClick={() => setField(field.key, was ?? '')}>
+            <Button variant="ghost" size="sm" className="h-auto px-0 font-semibold underline" onClick={() => setField(field.key, was ?? '')}>
               Revert
-            </button>
+            </Button>
           </p>
         )}
       </div>
