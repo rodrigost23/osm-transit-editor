@@ -208,10 +208,7 @@ export function StartScreen() {
       {selectedRoute && (
         <RouteTagsPanel
           line={selectedRoute}
-          onSaved={(id, tags) => {
-            setKnown((current) => current.map((route) => (route.id === id ? { ...route, tags } : route)))
-            void cacheRef.current(id, tags)
-          }}
+          onSaved={(id, tags) => void cacheRef.current(id, tags)}
           onReload={() => reloadRef.current()}
         />
       )}

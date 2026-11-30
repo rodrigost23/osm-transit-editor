@@ -16,8 +16,8 @@ describe('checkTags', () => {
     expect(issues.errors).toEqual([])
     expect(issues.warnings).toContain('Row 1 has no key and will not be saved.')
     expect(issues.warnings).toContain('The key "name" appears 2 times. The last value is saved.')
-    expect(issues.warnings).toContain('Row 3 has spaces at the start or end, which are removed on save.')
-    expect(issues.warnings).toContain('Row 4 has spaces at the start or end, which are removed on save.')
+    expect(issues.warnings).toContain('"name" has spaces at the start or end, which are removed on save.')
+    expect(issues.warnings).toContain('"ref" has spaces at the start or end, which are removed on save.')
   })
 
   it('blocks keys and values longer than the OSM limit', () => {
@@ -28,8 +28,8 @@ describe('checkTags', () => {
       { key: 'ok', value: 'x'.repeat(MAX_TAG_LENGTH) },
     ])
     expect(issues.errors).toEqual([
-      `Row 1: the key is longer than ${MAX_TAG_LENGTH} characters.`,
-      `Row 2: the value is longer than ${MAX_TAG_LENGTH} characters.`,
+      `A key is longer than ${MAX_TAG_LENGTH} characters.`,
+      `The value of "k" is longer than ${MAX_TAG_LENGTH} characters.`,
     ])
   })
 })

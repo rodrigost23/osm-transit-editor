@@ -30,11 +30,12 @@ export function checkTags(entries: TagEntry[]): TagIssues {
     } else {
       counts.set(key, (counts.get(key) ?? 0) + 1)
     }
+    const label = key === '' ? `Row ${row}` : `"${key.slice(0, 40)}"`
     if (key !== entry.key || entry.value.trim() !== entry.value) {
-      warnings.push(`Row ${row} has spaces at the start or end, which are removed on save.`)
+      warnings.push(`${label} has spaces at the start or end, which are removed on save.`)
     }
-    if (key.length > MAX_TAG_LENGTH) errors.push(`Row ${row}: the key is longer than ${MAX_TAG_LENGTH} characters.`)
-    if (entry.value.trim().length > MAX_TAG_LENGTH) errors.push(`Row ${row}: the value is longer than ${MAX_TAG_LENGTH} characters.`)
+    if (key.length > MAX_TAG_LENGTH) errors.push(`A key is longer than ${MAX_TAG_LENGTH} characters.`)
+    if (entry.value.trim().length > MAX_TAG_LENGTH) errors.push(`The value of ${label} is longer than ${MAX_TAG_LENGTH} characters.`)
   })
   for (const [key, count] of counts) {
     if (count > 1) warnings.push(`The key "${key}" appears ${count} times. The last value is saved.`)

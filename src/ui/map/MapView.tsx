@@ -154,7 +154,7 @@ interface MapViewProps {
   setVisible: Dispatch<SetStateAction<RouteSource[]>>
   /** Set by the map to reload the visible area. The panel calls it from its own button. */
   reloadRef: { current: () => void }
-  /** Replaces the cached tags of a route after an upload. */
+  /** Applies the saved tags of a route to the map, the lists and the cached copy. */
   cacheRef: { current: (id: number, tags: Record<string, string>) => Promise<void> }
   /** Set by the map to read its current view, the one to return to when a line is closed. */
   viewRef: { current: () => MapPosition | null }
@@ -346,7 +346,17 @@ export function MapView({
     }
     retry.current = () => void loadLines()
     reloadRef.current = () => void loadLines(true)
-    cacheRef.current = (id, tags) => loader.updateRouteTags(id, tags)
+    cacheRef.current = (id, tags) => {
+      const route = seen.get(id)
+      if (route) {
+        seen.set(id, { ...route, tags })
+        setKnown([...seen.values()])
+        const routes = [...seen.values()]
+        const next = drawn.next(routes.filter(shownMode))
+        if (next) show(routes, next)
+      }
+      return loader.updateRouteTags(id, tags)
+    }
     viewRef.current = () => {
       const centre = map.getCenter()
       return { lat: centre.lat, lon: centre.lng, zoom: map.getZoom() }

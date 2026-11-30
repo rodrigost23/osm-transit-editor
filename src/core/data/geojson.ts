@@ -79,14 +79,14 @@ export interface RouteCollection {
   features: RouteFeature[]
 }
 
-/** Remembers what was last drawn, so a set of routes that has not changed is not sent to the map again. */
+/** Remembers what was last drawn, so routes with the same ids and tags are not sent to the map again. */
 export class RouteChangeTracker {
   private lastKey: string | undefined
 
   /** The collection to draw, or null when it holds the same routes as the last one drawn. */
   next(routes: readonly RouteSource[]): RouteCollection | null {
     const sorted = [...routes].sort((a, b) => a.id - b.id)
-    const key = sorted.map((route) => route.id).join(',')
+    const key = sorted.map((route) => `${route.id}:${JSON.stringify(route.tags)}`).join(',')
     if (key === this.lastKey) return null
     this.lastKey = key
     return routesToGeoJSON(sorted)
