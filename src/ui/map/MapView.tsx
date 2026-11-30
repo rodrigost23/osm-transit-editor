@@ -14,6 +14,7 @@ import {
   stopsToGeoJSON,
   type PointCollection,
   type RouteCollection,
+  type OverviewCollection,
   type RouteSource,
 } from '@/core/data/geojson'
 import { IndexedDbStore } from '@/core/data/idb-store'
@@ -43,6 +44,13 @@ import {
 // MapLibre 6 resolves its worker next to its own module, which a bundler does
 // not emit. Pointing it at the bundled asset keeps the worker under the base path.
 maplibregl.setWorkerUrl(workerUrl)
+
+/** The zoomed-out lines, with the stripe image of each striped piece added to the map. */
+function overviewLines(map: maplibregl.Map, routes: readonly RouteSource[]): OverviewCollection {
+  const lines = linesToGeoJSON(routes, map.getZoom())
+  for (const feature of lines.features) if (feature.properties.striped) ensureStripeImage(map, feature.properties.colours)
+  return lines
+}
 
 /** Adds the striped dot image of each stop to the map, once per colour set, and returns the stops unchanged. */
 function stopsWithImages(map: maplibregl.Map, collection: PointCollection): PointCollection {
@@ -77,6 +85,8 @@ const LIT_OVERVIEW_LAYER_ID = 'transit-overview-line-lit'
 // Zoomed out, one line per route name, drawn from the visible zoom up to the zoom where routes take over.
 const OVERVIEW_SOURCE_ID = 'transit-overview'
 const OVERVIEW_LAYER_ID = 'transit-overview-line'
+// Pieces of several lines running along one track, striped in their colours, zoomed out.
+const OVERVIEW_STRIPE_LAYER_ID = 'transit-overview-stripes'
 const STOP_SOURCE_ID = 'transit-stops'
 const STOP_LAYER_ID = 'transit-stops-circle'
 const STOP_ALL_LAYER_ID = 'transit-stops-all-circle'
@@ -85,7 +95,7 @@ const STOP_LABEL_ID = 'transit-stops-name'
 const PLATFORM_SOURCE_ID = 'transit-platforms'
 const PLATFORM_LAYER_ID = 'transit-platforms-line'
 // Layers a pointer can hover: the lines and the stations.
-const HOVER_LAYERS = [LAYER_ID, OVERVIEW_LAYER_ID, STOP_LAYER_ID, STOP_ALL_LAYER_ID]
+const HOVER_LAYERS = [LAYER_ID, OVERVIEW_LAYER_ID, OVERVIEW_STRIPE_LAYER_ID, STOP_LAYER_ID, STOP_ALL_LAYER_ID]
 // Stations served by two lines are drawn as a pill over their dot, with the colour of each line.
 const PILL_SOURCE_ID = 'transit-shared-stations'
 const PILL_LAYER_ID = 'transit-shared-stations-pill'
@@ -297,9 +307,9 @@ export function MapView({
       setModesOnMap([...new Set([...seen.values()].map((route) => route.tags.route ?? ''))].filter(Boolean))
       source.setData(withCasing(next))
       map.getSource<maplibregl.GeoJSONSource>(CASING_SOURCE_ID)?.setData(withCasing(routesToGeoJSON(unsharedRoutes(routes))))
-      overview?.setData(withCasing(linesToGeoJSON(routes, map.getZoom())))
+      overview?.setData(withCasing(overviewLines(map, routes)))
       shownRoutes = routes
-      stops?.setData(stopsWithImages(map, stopsToGeoJSON(routes, map.getZoom())))
+      stops?.setData(stopsWithImages(map, stopsToGeoJSON(routes)))
       const sharedWays = sharedWaysToGeoJSON(routes)
       for (const way of sharedWays.features) ensureStripeImage(map, way.properties.colours)
       map.getSource<maplibregl.GeoJSONSource>(SHARED_SOURCE_ID)?.setData(sharedWays)
@@ -476,6 +486,7 @@ export function MapView({
       const stationMatch = hoveredStationMatch(highlight)
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-width', 3)
+      map.setPaintProperty(OVERVIEW_STRIPE_LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(OVERVIEW_CASING_LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(OVERVIEW_CASING_LAYER_ID, 'line-width', 4)
       map.setPaintProperty(CASING_LAYER_ID, 'line-opacity', lineOpacity)
@@ -501,11 +512,11 @@ export function MapView({
       map.setPaintProperty(STOP_LABEL_ID, 'text-opacity', stationOpacity)
     }
 
-    // Stations move with their lanes below zoom 14, so they are placed again at each zoom.
+    // Stations and the zoomed-out lines depend on the zoom, so they are computed again at each zoom.
     map.on('zoomend', () => {
-      map.getSource<maplibregl.GeoJSONSource>(STOP_SOURCE_ID)?.setData(stopsWithImages(map, stopsToGeoJSON(shownRoutes, map.getZoom())))
+      map.getSource<maplibregl.GeoJSONSource>(STOP_SOURCE_ID)?.setData(stopsWithImages(map, stopsToGeoJSON(shownRoutes)))
       map.getSource<maplibregl.GeoJSONSource>(PLATFORM_SOURCE_ID)?.setData(platformsToGeoJSON(shownRoutes))
-      if (shownRoutes.length > 0) map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID)?.setData(withCasing(linesToGeoJSON(shownRoutes, map.getZoom())))
+      if (shownRoutes.length > 0) map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID)?.setData(withCasing(overviewLines(map, shownRoutes)))
       const shared = sharedStationsToGeoJSON(shownRoutes, map.getZoom())
       for (const station of shared.features) ensurePillImage(map, station.properties.colours)
       map.getSource<maplibregl.GeoJSONSource>(PILL_SOURCE_ID)?.setData(shared)
@@ -522,7 +533,7 @@ export function MapView({
         minzoom: config.lineVisibleZoom,
         maxzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        filter: ['get', 'hasCasing'],
+        filter: ['all', ['get', 'hasCasing'], ['!', ['get', 'striped']]],
         paint: { 'line-color': ['get', 'casing'], 'line-width': 4 },
       })
       map.addLayer({
@@ -532,8 +543,19 @@ export function MapView({
         minzoom: config.lineVisibleZoom,
         maxzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        // Lines sharing a track are offset sideways, so they run side by side.
+        filter: ['!', ['get', 'striped']],
         paint: { 'line-color': ['get', 'colour'], 'line-width': 3 },
+      })
+      // Lines running along one track are drawn once, striped in the colours of all of them.
+      map.addLayer({
+        id: OVERVIEW_STRIPE_LAYER_ID,
+        type: 'line',
+        source: OVERVIEW_SOURCE_ID,
+        minzoom: config.lineVisibleZoom,
+        maxzoom: config.minLineZoom,
+        layout: { 'line-cap': 'butt', 'line-join': 'round' },
+        filter: ['get', 'striped'],
+        paint: { 'line-pattern': ['get', 'image'], 'line-width': 3 },
       })
       map.addSource(STOP_SOURCE_ID, { type: 'geojson', data: emptyPoints })
       map.addSource(PLATFORM_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
@@ -630,7 +652,7 @@ export function MapView({
         paint: { 'text-color': '#1b2430', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
       })
       // Clicking a line selects it, and clicking the selected line again clears the selection.
-      map.on('click', [LAYER_ID, OVERVIEW_LAYER_ID], (event) => {
+      map.on('click', [LAYER_ID, OVERVIEW_LAYER_ID, OVERVIEW_STRIPE_LAYER_ID], (event) => {
         const id = Number(event.features?.[0]?.properties?.relationId)
         if (!Number.isFinite(id)) return
         setSelectedId((current) => {

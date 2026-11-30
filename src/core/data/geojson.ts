@@ -1,5 +1,6 @@
 import { resolveColour } from './colour'
 import { groupLines, lineKey } from './lines'
+import { sharedTrackColours, type Run } from './parallel'
 
 /** A station or platform of a route, as one point. */
 export interface Stop {
@@ -110,12 +111,9 @@ export function dotImageName(colours: readonly string[]): string {
  * with that name, so a station is named once) and `primary` (true only on that same first stop,
  * for the zoomed-out view, where one dot per station is enough).
  */
-export function stopsToGeoJSON(routes: readonly RouteSource[], zoom?: number): PointCollection {
+export function stopsToGeoJSON(routes: readonly RouteSource[]): PointCollection {
   const seenKeys = new Set<string>()
   const seenNames = new Set<string>()
-  // Zoomed out, a station served by one line sits on that line's lane, not on the centre of the track.
-  const offsets = zoom !== undefined && zoom < PARALLEL_MAX_ZOOM ? laneOffsets(routes) : undefined
-  const reference = overviewLanes(routes).reference
   const linesAt = new Map<string, Set<string>>()
   const coloursAt = new Map<string, string[]>()
   for (const route of routes) {
@@ -137,12 +135,7 @@ export function stopsToGeoJSON(routes: readonly RouteSource[], zoom?: number): P
       const name = stop.name ? stationName(stop.name) : ''
       const firstWithName = !name || !seenNames.has(name)
       if (name) seenNames.add(name)
-      const offset = offsets?.get(route.id) ?? 0
-      const single = linesAt.get(name || stop.key)?.size === 1
-      const coordinates: [number, number] =
-        offset !== 0 && single && zoom !== undefined
-          ? laneAnchor(drawnRoutes(routes, route), [stop.lon, stop.lat], offset, zoom, reference)
-          : [stop.lon, stop.lat]
+      const coordinates: [number, number] = [stop.lon, stop.lat]
       features.push({
         type: 'Feature',
         geometry: { type: 'Point', coordinates },
@@ -169,65 +162,8 @@ export function stationName(name: string): string {
   return name.replace(/\s+-\s+Sentido\b.*$/i, '').trim()
 }
 
-/** Below this zoom, lines are drawn side by side on their tracks, and stations move with their lane. */
+/** Below this zoom, lines running along one track are merged into one striped piece. */
 const PARALLEL_MAX_ZOOM = 14
-
-/** The route drawn for the line of a route in the zoomed-out view: its main route, the only one drawn. */
-function drawnRoutes(routes: readonly RouteSource[], route: RouteSource): RouteSource[] {
-  const group = groupLines(routes).find((members) => members.includes(route))
-  const main = group ? mainRoute(group) : undefined
-  return main ? [main] : []
-}
-
-/**
- * Where a single-line station sits on its lane: its nearest point on the drawn track, moved sideways by the
- * line's offset along that segment. This is the lane the map draws there, curves included.
- */
-function laneAnchor(
-  routes: readonly RouteSource[],
-  point: [number, number],
-  offset: number,
-  zoom: number,
-  reference: ReadonlyMap<number, [number, number][]>,
-): [number, number] {
-  const [lon, lat] = point
-  const cos = Math.cos((lat * Math.PI) / 180)
-  // Screen-proportional frame: x is longitude scaled by the cosine, y is latitude, negated (y points down).
-  const project = ([x, y]: [number, number]): [number, number] => [x * cos, -y]
-  const [px, py] = project([lon, lat])
-  // Pixels to frame units, at this zoom: a 512 px world per 360 degrees of longitude.
-  const unitsPerPixel = (360 / (512 * 2 ** zoom)) * cos
-  let best: { distance: number; x: number; y: number; nx: number; ny: number } | undefined
-  for (const route of routes) {
-    route.lines.forEach((line, index) => {
-      const way = route.ways?.[index]
-      const ref = way !== undefined ? reference.get(way) : undefined
-      // The line as drawn: reversed where the overview draws it against its way.
-      const drawn = ref !== undefined && isReversed(line, ref) ? [...line].reverse() : line
-      for (let at = 0; at + 1 < drawn.length; at++) {
-        const [ax, ay] = project(drawn[at])
-        const [bx, by] = project(drawn[at + 1])
-        const dx = bx - ax
-        const dy = by - ay
-        const length2 = dx * dx + dy * dy
-        if (length2 === 0) continue
-        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / length2))
-        const x = ax + t * dx
-        const y = ay + t * dy
-        const distance = (px - x) ** 2 + (py - y) ** 2
-        if (best && distance >= best.distance) continue
-        const length = Math.sqrt(length2)
-        // The right-hand side of the direction of travel, as a positive line-offset is drawn.
-        best = { distance, x, y, nx: -dy / length, ny: dx / length }
-      }
-    })
-  }
-  if (!best) return point
-  const side = offset * unitsPerPixel
-  const x = best.x + best.nx * side
-  const y = best.y + best.ny * side
-  return [x / cos, -y]
-}
 
 export interface SharedWayProperties {
   /** The colours of the lines that use the way, in route order, each once. */
@@ -295,15 +231,15 @@ export function modeName(mode: string): string {
   return MODE_LABELS[mode] ?? mode
 }
 
-/** Distance between two parallel tracks in the zoomed-out view, in pixels. Lines are 3 px wide. */
-export const PARALLEL_SPACING = 4
-
 export interface OverviewFeature {
   type: 'Feature'
   geometry: { type: 'LineString'; coordinates: [number, number][] }
   properties: RouteProperties & {
-    /** Pixels to move the segment sideways, so lines sharing a track sit side by side. */
-    offset: number
+    /** The colours drawn on this piece: one, or several when lines run along it as one track, striped. */
+    colours: string[]
+    /** True when the piece is striped, drawn with the stripe image named by `image`. */
+    striped: boolean
+    image: string
   }
 }
 
@@ -341,172 +277,6 @@ export function mainRoute(group: readonly RouteSource[]): RouteSource | undefine
   return best
 }
 
-/**
- * Which side a route leaves its shared track on, summed over the junctions where it leaves: +1 for each
- * junction on the left of the track's direction, -1 for each on the right. A junction is where a shared
- * segment meets a segment that is not shared, and the side is taken from where the next segment goes.
- */
-function exitSide(
-  route: RouteSource,
-  isShared: (at: number) => boolean,
-  reference: ReadonlyMap<number, [number, number][]>,
-): number {
-  const lines = route.lines
-  const middle = (line: readonly [number, number][]): [number, number] => [
-    (line[0][0] + line[line.length - 1][0]) / 2,
-    (line[0][1] + line[line.length - 1][1]) / 2,
-  ]
-  let side = 0
-  lines.forEach((line, at) => {
-    const way = route.ways?.[at]
-    if (line.length < 2 || way === undefined || !isShared(at)) return
-    const ref = reference.get(way)
-    if (!ref) return
-    const track = [ref[ref.length - 1][0] - ref[0][0], ref[ref.length - 1][1] - ref[0][1]]
-    for (const neighbour of [at - 1, at + 1]) {
-      if (neighbour < 0 || neighbour >= lines.length || isShared(neighbour) || lines[neighbour].length < 2) continue
-      const target = middle(lines[neighbour])
-      const ends = [line[0], line[line.length - 1]]
-      const junction = ends.reduce((best, point) =>
-        (point[0] - target[0]) ** 2 + (point[1] - target[1]) ** 2 < (best[0] - target[0]) ** 2 + (best[1] - target[1]) ** 2
-          ? point
-          : best,
-      )
-      const out = [target[0] - junction[0], target[1] - junction[1]]
-      side += Math.sign(track[0] * out[1] - track[1] * out[0])
-    }
-  })
-  return side
-}
-
-/** True when a segment runs against the reference segment, so it must be drawn reversed to match. */
-function isReversed(line: readonly [number, number][], reference: readonly [number, number][]): boolean {
-  const d = (a: [number, number], b: [number, number]) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2
-  const first = line[0]
-  const last = line[line.length - 1]
-  const refFirst = reference[0]
-  const refLast = reference[reference.length - 1]
-  return d(first, refFirst) + d(last, refLast) > d(first, refLast) + d(last, refFirst)
-}
-
-/**
- * One LineString per way of each line's main route, for the zoomed-out view. A way shared by several
- * lines is drawn once per line, each offset sideways from the track so the lines run side by side.
- * The offset is 0 for a way that only one line uses, and for routes saved without way ids.
- */
-/** The main route of each line, the lane of each line in its bundle, and the lines using each way. */
-function overviewLanes(routes: readonly RouteSource[]) {
-  const mains: { route: RouteSource; group: RouteSource[] }[] = []
-  for (const group of groupLines(routes)) {
-    const route = mainRoute(group)
-    if (route && route.lines.length > 0) mains.push({ route, group })
-  }
-
-  // The lines using each way, in the order of the groups, and the orientation of the first use.
-  const users = new Map<number, number[]>()
-  const reference = new Map<number, [number, number][]>()
-  mains.forEach(({ route }, index) => {
-    route.lines.forEach((line, at) => {
-      const way = route.ways?.[at]
-      if (way === undefined || line.length < 2) return
-      const list = users.get(way) ?? []
-      if (!list.includes(index)) list.push(index)
-      users.set(way, list)
-      if (!reference.has(way)) reference.set(way, line)
-    })
-  })
-
-  // Lines that share a way form one bundle. Each line keeps its lane in the whole bundle, so it does not
-  // step across its neighbours where the set of lines on a track changes. A line that leaves the bundle
-  // keeps its lane, and the stations stay on the centre of the bundle.
-  const parent = mains.map((_, index) => index)
-  const find = (index: number): number => (parent[index] === index ? index : (parent[index] = find(parent[index])))
-  for (const list of users.values()) for (const other of list) parent[find(other)] = find(list[0])
-  const bundles = new Map<number, number[]>()
-  mains.forEach((_, index) => bundles.set(find(index), [...(bundles.get(find(index)) ?? []), index]))
-  // Within a bundle, a line that leaves on the left of the travel direction takes the left lane, so the
-  // lines do not cross where they split. Ties keep the order of the groups.
-  const sides = mains.map(({ route }) =>
-    exitSide(route, (at) => (users.get(route.ways?.[at] ?? -1)?.length ?? 0) > 1, reference),
-  )
-  const laneOffset: number[] = mains.map(() => 0)
-  for (const members of bundles.values()) {
-    const ordered = [...members].sort((a, b) => sides[b] - sides[a] || a - b)
-    ordered.forEach((index, lane) => {
-      laneOffset[index] = (lane - (ordered.length - 1) / 2) * PARALLEL_SPACING
-    })
-  }
-
-  return { mains, users, reference, laneOffset }
-}
-
-/** The lane offset of every route, by route id: the routes of a line share the offset of the line. */
-export function laneOffsets(routes: readonly RouteSource[]): Map<number, number> {
-  const { mains, laneOffset } = overviewLanes(routes)
-  const offsets = new Map<number, number>()
-  mains.forEach(({ group }, index) => {
-    for (const route of group) offsets.set(route.id, laneOffset[index])
-  })
-  return offsets
-}
-
-/**
- * Moves a route's lines sideways by `offset` pixels, to the right of travel, computed here rather than by
- * the map. Each vertex gets one shared miter from the segments that meet there, so ways of one route join
- * without a gap, and the lines stay on the same lane as the stations drawn from lanes.
- */
-function offsetLines(lines: [number, number][][], signs: readonly number[], offset: number, zoom: number): [number, number][][] {
-  if (offset === 0) return lines
-  const all = lines.flat()
-  const meanLat = all.reduce((sum, [, lat]) => sum + lat, 0) / all.length
-  const cos = Math.cos((meanLat * Math.PI) / 180)
-  const project = ([lon, lat]: [number, number]): [number, number] => [lon * cos, -lat]
-  const unproject = ([x, y]: [number, number]): [number, number] => [x / cos, -y]
-  const unitsPerPixel = (360 / (512 * 2 ** zoom)) * cos
-  const key = ([lon, lat]: [number, number]) => `${lon.toFixed(7)},${lat.toFixed(7)}`
-  const incoming = new Map<string, [number, number][]>()
-  const outgoing = new Map<string, [number, number][]>()
-  const push = (map: Map<string, [number, number][]>, at: string, normal: [number, number]) => {
-    map.set(at, [...(map.get(at) ?? []), normal])
-  }
-  lines.forEach((line, index) => {
-    const sign = signs[index]
-    for (let at = 0; at + 1 < line.length; at++) {
-      const [ax, ay] = project(line[at])
-      const [bx, by] = project(line[at + 1])
-      const length = Math.hypot(bx - ax, by - ay) || 1
-      // The right-hand normal of the segment, taken relative to the reference direction of the way.
-      const normal: [number, number] = [(sign * -(by - ay)) / length, (sign * (bx - ax)) / length]
-      push(outgoing, key(line[at]), normal)
-      push(incoming, key(line[at + 1]), normal)
-    }
-  })
-  const miter = (point: [number, number]): [number, number] => {
-    const at = key(point)
-    const before = incoming.get(at)?.[0] ?? outgoing.get(at)?.[0]
-    const after = outgoing.get(at)?.[0] ?? before
-    if (!before || !after) return [0, 0]
-    const dot = before[0] * after[0] + before[1] * after[1]
-    const denominator = Math.max(1 + dot, 0.25)
-    let [mx, my] = [(before[0] + after[0]) / denominator, (before[1] + after[1]) / denominator]
-    // A sharp turn would throw the miter far out; cap it at four pixels.
-    const reach = Math.hypot(mx, my)
-    if (reach > 4) [mx, my] = [(mx * 4) / reach, (my * 4) / reach]
-    return [mx, my]
-  }
-  return lines.map((line) =>
-    line.map((point) => {
-      const [x, y] = project(point)
-      const [mx, my] = miter(point)
-      return unproject([x + mx * offset * unitsPerPixel, y + my * offset * unitsPerPixel])
-    }),
-  )
-}
-
-function samePoint(a: [number, number], b: [number, number]): boolean {
-  return Math.abs(a[0] - b[0]) < 1e-7 && Math.abs(a[1] - b[1]) < 1e-7
-}
-
 /** How many routes each way belongs to. */
 function sharedWayCounts(routes: readonly RouteSource[]): Map<number, number> {
   const counts = new Map<number, number>()
@@ -516,41 +286,7 @@ function sharedWayCounts(routes: readonly RouteSource[]): Map<number, number> {
   return counts
 }
 
-/**
- * The lines of one route as the overview draws them: oriented, then moved sideways by the route's lane offset.
- * Shared ways keep the direction the lanes were worked out for; any other way continues from the one before it.
- */
-function drawnLines(
-  route: RouteSource,
-  reference: ReadonlyMap<number, [number, number][]>,
-  sharedWays: ReadonlyMap<number, number>,
-  offset: number,
-  zoom: number,
-): [number, number][][] {
-  const oriented: [number, number][][] = []
-  const signs: number[] = []
-  let end: [number, number] | undefined
-  route.lines.forEach((line, at) => {
-    if (line.length < 2) return
-    const way = route.ways?.[at]
-    const ref = way !== undefined ? reference.get(way) : undefined
-    // The way in its reference direction, which is the direction the offset is measured from.
-    let drawn = ref && isReversed(line, ref) ? [...line].reverse() : line
-    let sign = 1
-    const shared = way !== undefined && (sharedWays.get(way) ?? 0) > 1
-    if (!shared && end && samePoint(line[line.length - 1], end) && !samePoint(line[0], end)) {
-      // Turned to continue the way before it. It is drawn in the direction of that way, so it keeps the side
-      // of the corridor the way before it is on.
-      drawn = [...line].reverse()
-    }
-    oriented.push(drawn)
-    signs.push(sign)
-    end = drawn[drawn.length - 1]
-  })
-  return offsetLines(oriented, signs, offset, zoom)
-}
-
-/** The point on the drawn lines nearest to a station, in the same screen frame as laneAnchor. */
+/** The point on the drawn lines nearest to a station, in the screen frame used for the track angle. */
 function nearestDrawnPoint(lines: [number, number][][], point: [number, number]): [number, number] {
   const [lon, lat] = point
   const cos = Math.cos((lat * Math.PI) / 180)
@@ -582,30 +318,40 @@ export function lineColourTag(group: readonly RouteSource[]): string | undefined
   return group[0].master?.tags.colour || group[0].tags.colour
 }
 
+/**
+ * The lines of the zoomed-out view: the main route of each line, one piece per way. Below PARALLEL_MAX_ZOOM,
+ * pieces of different lines that run along one track are drawn once, striped in the colours of all of them.
+ */
 export function linesToGeoJSON(routes: readonly RouteSource[], zoom = 12): OverviewCollection {
-  const { mains, reference, laneOffset } = overviewLanes(routes)
-  const sharedWays = sharedWayCounts(routes)
-
-  const features: OverviewFeature[] = []
-  mains.forEach(({ route, group }, index) => {
-    const first = group[0]
+  const parts: { first: RouteSource; colour: string; valid: boolean; coordinates: [number, number][] }[] = []
+  for (const group of groupLines(routes)) {
+    const route = mainRoute(group)
+    if (!route) continue
     const { colour, valid } = resolveColour(lineColourTag(group))
-    const shifted = drawnLines(route, reference, sharedWays, laneOffset[index], zoom)
-    for (const coordinates of shifted) {
-      features.push({
-        type: 'Feature',
-        geometry: { type: 'LineString', coordinates },
-        properties: {
-          relationId: first.id,
-          lineKey: lineKey(first),
-          ref: first.tags.ref ?? '',
-          name: first.tags.name ?? '',
-          operator: first.tags.operator ?? '',
-          colour,
-          colourValid: valid,
-          offset: laneOffset[index],
-        },
-      })
+    for (const line of route.lines) {
+      if (line.length >= 2) parts.push({ first: group[0], colour, valid, coordinates: line })
+    }
+  }
+  const runs: Run[] = parts.map((part) => ({ line: lineKey(part.first), colour: part.colour, coordinates: part.coordinates }))
+  const colours = zoom < PARALLEL_MAX_ZOOM ? sharedTrackColours(runs, zoom) : runs.map((run) => [run.colour])
+  const features: OverviewFeature[] = parts.map((part, index) => {
+    const first = part.first
+    const pieceColours = colours[index]
+    return {
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates: part.coordinates },
+      properties: {
+        relationId: first.id,
+        lineKey: lineKey(first),
+        ref: first.tags.ref ?? '',
+        name: first.tags.name ?? '',
+        operator: first.tags.operator ?? '',
+        colour: part.colour,
+        colourValid: part.valid,
+        colours: pieceColours,
+        striped: pieceColours.length > 1,
+        image: `stripe-${pieceColours.join('-')}`,
+      },
     }
   })
   return { type: 'FeatureCollection', features }
@@ -634,15 +380,11 @@ export function sharedStationsToGeoJSON(routes: readonly RouteSource[], zoom = 1
   type: 'FeatureCollection'
   features: { type: 'Feature'; geometry: { type: 'Point'; coordinates: [number, number] }; properties: SharedStationProperties }[]
 } {
-  const offsets = laneOffsets(routes)
-  const { reference } = overviewLanes(routes)
-  const sharedWays = sharedWayCounts(routes)
   const mains: { colour: string; route: RouteSource; drawn: [number, number][][] }[] = []
   for (const group of groupLines(routes)) {
     const route = mainRoute(group)
     if (route && route.lines.length > 0) {
-      const offset = offsets.get(route.id) ?? 0
-      mains.push({ colour: resolveColour(lineColourTag(group)).colour, route, drawn: drawnLines(route, reference, sharedWays, offset, zoom) })
+      mains.push({ colour: resolveColour(lineColourTag(group)).colour, route, drawn: route.lines.filter((line) => line.length >= 2) })
     }
   }
 
@@ -675,7 +417,7 @@ export function sharedStationsToGeoJSON(routes: readonly RouteSource[], zoom = 1
     // The two lines coincide where they share one lane: the axis is then across the track, from the track itself.
     const angle =
       separation < unitsPerPixel / 2
-        ? trackAngle(mains.map((main) => main.route), station.lon, station.lat, reference)
+        ? trackAngle(mains.map((main) => main.route), station.lon, station.lat)
         : (Math.atan2(dy, dx) * 180) / Math.PI
     features.push({
       type: 'Feature' as const,
@@ -701,21 +443,16 @@ function trackAngle(
   routes: readonly RouteSource[],
   lon: number,
   lat: number,
-  reference: ReadonlyMap<number, [number, number][]>,
 ): number {
   let best: { distance: number; dx: number; dy: number } | undefined
   for (const route of routes) {
-    route.lines.forEach((line, index) => {
-      const way = route.ways?.[index]
-      const ref = way !== undefined ? reference.get(way) : undefined
-      // Direction as the segment is drawn: reversed where the overview draws it against its way.
-      const flip = ref !== undefined && isReversed(line, ref) ? -1 : 1
+    route.lines.forEach((line) => {
       line.forEach(([x, y], at) => {
         const distance = (x - lon) ** 2 + (y - lat) ** 2
         if (best && distance >= best.distance) return
         const prev = line[Math.max(0, at - 1)]
         const next = line[Math.min(line.length - 1, at + 1)]
-        best = { distance, dx: flip * (next[0] - prev[0]), dy: flip * (next[1] - prev[1]) }
+        best = { distance, dx: (next[0] - prev[0]), dy: (next[1] - prev[1]) }
       })
     })
   }
