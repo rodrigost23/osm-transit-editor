@@ -12,6 +12,7 @@ import { PanelHeader } from './PanelHeader'
 import { PanelBody } from './PanelBody'
 import { PanelMessage } from './PanelMessage'
 import type { PlaceSearch } from './usePlaceSearch'
+import { ToggleGroup, ToggleGroupItem } from '@/ui/components/ui/toggle-group'
 
 export interface LinesViewProps {
   search: PlaceSearch
@@ -126,26 +127,32 @@ export function LinesView({
           )}
         </div>
         {modesOnMap.length > 1 && (
-          <div className="flex flex-wrap gap-1.5 border-b border-border-subtle p-3" role="group" aria-label="Transport modes">
-            {modesOnMap.map((mode) => {
-              const on = !hiddenModes.has(mode)
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => onToggleMode(mode)}
-                  className={cn(
-                    'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12px] leading-4 font-medium transition-colors duration-120 ease-out focus-visible:outline-none focus-visible:shadow-focus',
-                    on ? 'border-transparent bg-surface-inverse text-ink-inverse' : 'border-border bg-surface text-ink-muted hover:bg-surface-hover',
-                  )}
-                >
-                  <ModeIcon mode={mode} />
-                  {modeName(mode)}
-                </button>
-              )
-            })}
-          </div>
+          <ToggleGroup
+            type="multiple"
+            variant="outline"
+            size="sm"
+            spacing={1.5}
+            aria-label="Transport modes"
+            value={modesOnMap.filter((mode) => !hiddenModes.has(mode))}
+            onValueChange={(values) => {
+              // Only the modes whose state changed are toggled; the parent owns the hidden set.
+              modesOnMap.forEach((mode) => {
+                if (values.includes(mode) === hiddenModes.has(mode)) onToggleMode(mode)
+              })
+            }}
+            className="flex flex-wrap justify-start gap-1.5 border-b border-border-subtle p-3"
+          >
+            {modesOnMap.map((mode) => (
+              <ToggleGroupItem
+                key={mode}
+                value={mode}
+                className="h-7 cursor-pointer rounded-full px-3 text-[12px] leading-4 font-medium data-[state=on]:border-transparent"
+              >
+                <ModeIcon mode={mode} />
+                {modeName(mode)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
         )}
       </div>
       <PanelBody flush>
