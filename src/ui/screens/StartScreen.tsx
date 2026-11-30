@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils'
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type SetStateAction } from 'react'
 import { config } from '@/core/config'
 import { modeLabel, modeName, stationDetails, type RouteSource, type Stop } from '@/core/data/geojson'
-import { groupByNetwork, groupLines, lineColour, lineHeader, lineKey, lineVariants, routeCentre } from '@/core/data/lines'
+import { groupByMode, groupLines, lineColour, lineHeader, lineKey, lineVariants, routeCentre } from '@/core/data/lines'
 import { searchPlaces, type Place } from '@/core/data/nominatim'
 import { describeError } from '@/core/data/route-loader'
 import { formatHash, parseSelection, type MapPosition, type Selection } from '@/core/map/position'
@@ -46,7 +46,7 @@ export function StartScreen() {
   const [selectedStop, setSelectedStop] = useState<Stop | null>(null)
   // Each line is listed under its route_master's name and colour, or its own when it has none.
   const lines = groupLines(visible).map((group) => [lineHeader(group[0]), ...group.slice(1)])
-  const networks = groupByNetwork(lines)
+  const modes = groupByMode(lines)
   const reloadRef = useRef<() => void>(() => {})
   const viewRef = useRef<() => MapPosition | null>(() => null)
   // The id of the selected line, mirrored for the map's click handler. The view from when the line was opened.
@@ -309,11 +309,11 @@ export function StartScreen() {
             )}
             {lines.length > 0 && (
               <ul className="max-h-[40vh] min-w-0 overflow-x-hidden overflow-y-auto">
-                {networks.map((section) => (
-                  <Fragment key={section.network || 'no-network'}>
-                    {networks.length > 1 && (
+                {modes.map((section) => (
+                  <Fragment key={section.mode || 'other'}>
+                    {modes.length > 1 && (
                       <li role="presentation" className="border-b border-border-subtle bg-surface-sunken px-4 py-1">
-                        <span className="ui-overline">{section.network || 'No network'}</span>
+                        <span className="ui-overline">{modeName(section.mode)}</span>
                       </li>
                     )}
                     {section.lines.map((group) => {

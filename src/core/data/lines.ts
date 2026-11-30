@@ -81,37 +81,41 @@ export function lineNetwork(route: RouteSource): string {
 /** The order of the modes in a network: metro, then train, monorail, light rail and tram, then the rest. */
 const MODE_ORDER = ['subway', 'train', 'monorail', 'light_rail', 'tram', 'bus', 'ferry']
 
-/** A network's lines, in the order they are listed. The network name is '' for lines with no network. */
-export interface NetworkGroup {
-  network: string
+/** The lines of one mode, in the order they are listed. */
+export interface ModeGroup {
+  mode: string
   lines: RouteSource[][]
 }
 
 /**
- * The lines grouped by network: networks in name order, and inside each network the lines by mode
- * (in MODE_ORDER) and then by ref. Lines with no network come last, in one group.
+ * The lines grouped by mode: metro, train, monorail, light rail, tram, then the rest. Inside a mode,
+ * lines are ordered by network (lines with no network last), then by name.
  */
-export function groupByNetwork(lines: readonly RouteSource[][]): NetworkGroup[] {
-  const byNetwork = new Map<string, RouteSource[][]>()
+export function groupByMode(lines: readonly RouteSource[][]): ModeGroup[] {
+  const byMode = new Map<string, RouteSource[][]>()
   for (const line of lines) {
-    const network = lineNetwork(line[0])
-    byNetwork.set(network, [...(byNetwork.get(network) ?? []), line])
+    const mode = line[0].tags.route ?? ''
+    byMode.set(mode, [...(byMode.get(mode) ?? []), line])
   }
-  const modeRank = (mode: string | undefined) => {
-    const at = MODE_ORDER.indexOf(mode ?? '')
+  const modeRank = (mode: string) => {
+    const at = MODE_ORDER.indexOf(mode)
     return at === -1 ? MODE_ORDER.length : at
   }
-  const ref = (line: RouteSource[]) => lineHeader(line[0]).tags.ref ?? ''
-  const groups = [...byNetwork.keys()]
-    .filter((network) => network !== '')
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
-    .map((network) => ({ network, lines: byNetwork.get(network) ?? [] }))
-  if (byNetwork.has('')) groups.push({ network: '', lines: byNetwork.get('') ?? [] })
+  const compare = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+  const groups = [...byMode.keys()]
+    .sort((a, b) => modeRank(a) - modeRank(b) || compare(a, b))
+    .map((mode) => ({ mode, lines: byMode.get(mode) ?? [] }))
   for (const group of groups) {
-    group.lines.sort(
-      (a, b) =>
-        modeRank(a[0].tags.route) - modeRank(b[0].tags.route) || ref(a).localeCompare(ref(b), undefined, { numeric: true, sensitivity: 'base' }),
-    )
+    group.lines.sort((a, b) => {
+      const networkA = lineNetwork(a[0])
+      const networkB = lineNetwork(b[0])
+      if (networkA !== networkB) {
+        if (networkA === '') return 1
+        if (networkB === '') return -1
+        return compare(networkA, networkB)
+      }
+      return compare(lineName(lineHeader(a[0])), lineName(lineHeader(b[0])))
+    })
   }
   return groups
 }
