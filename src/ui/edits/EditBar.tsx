@@ -13,11 +13,14 @@ interface EditBarProps {
   onReload: () => void
   /** Opens a pending edit's line on the map. */
   onGoTo: (relationId: number) => void
+  /** Whether the Changes panel is open. The lines panel hides while it is. */
+  open: boolean
+  onOpenChange: (open: boolean) => void
 }
 
 /** The global history pill (undo, redo, change count, save) at the top, and the Changes panel in the left column that lists every pending edit. */
-export function EditBar({ drafts, onUploaded, onReload, onGoTo }: EditBarProps) {
-  const [listOpen, setListOpen] = useState(false)
+export function EditBar({ drafts, onUploaded, onReload, onGoTo, open: listOpen, onOpenChange }: EditBarProps) {
+  const setListOpen = (next: boolean | ((open: boolean) => boolean)) => onOpenChange(typeof next === 'function' ? next(listOpen) : next)
   const [uploading, setUploading] = useState(false)
   const count = drafts.pending.length
   if (count === 0 && !drafts.canUndo && !drafts.canRedo && !drafts.notice && !uploading) return null

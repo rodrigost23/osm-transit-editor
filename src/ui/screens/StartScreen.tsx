@@ -57,6 +57,7 @@ export function StartScreen() {
   const reloadRef = useRef<() => void>(() => {})
   const cacheRef = useRef<(id: number, tags: Record<string, string>, persist: boolean) => Promise<void>>(() => Promise.resolve())
   // Pending tag edits. Each one is drawn on the map and in the lists as soon as it is made.
+  const [changesOpen, setChangesOpen] = useState(false)
   const drafts = useDrafts((id, tags) => void cacheRef.current(id, tags, false))
   const draftRef = useRef(drafts.view)
   const viewRef = useRef<() => MapPosition | null>(() => null)
@@ -253,6 +254,8 @@ export function StartScreen() {
         }}
         onReload={() => reloadRef.current()}
         onGoTo={goToRelation}
+        open={changesOpen}
+        onOpenChange={setChangesOpen}
       />
       {selectedRoute ? (
         <LinePanel
@@ -270,6 +273,7 @@ export function StartScreen() {
           }}
         />
       ) : (
+        !changesOpen && (
         <Panel size="md" className="absolute top-3 left-3 z-10 max-w-[calc(100%-24px)]">
           <div className="relative border-b border-border-subtle p-3" ref={searchRef}>
             <form onSubmit={search}>
@@ -430,6 +434,7 @@ export function StartScreen() {
             </p>
           </div>
         </Panel>
+        )
       )}
       {selectedRoute && selectedStop && stationIndex >= 0 && (
         <StationPanel
