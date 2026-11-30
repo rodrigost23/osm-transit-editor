@@ -39,7 +39,6 @@ const FORMAT = 'v3'
 const INDEX_KEY = `index/${FORMAT}`
 const ROUTE_PREFIX = `route/${FORMAT}/`
 const CELL_PREFIX = `cell/${FORMAT}/`
-const MASTER_PREFIX = `master/${FORMAT}/`
 const LEGACY_ROUTE_PREFIX = 'route/v1/'
 const LEGACY_TILE_PREFIX = 'v1/'
 const TILE_ZOOM = 14
@@ -562,15 +561,11 @@ export class RouteLoader {
     await this.store.set(key, { value: { ...saved.value, tags }, savedAt: saved.savedAt })
   }
 
-  /** Replaces the tags of a route's route_master in the saved route and master entries, after an upload. */
+  /** Replaces the tags of a route's route_master in the saved route, after an upload. */
   async updateMasterTags(routeId: number, tags: Record<string, string>): Promise<void> {
     const route = await this.store.get(routeKey(routeId)).catch(() => undefined)
     if (route && isRoute(route.value) && route.value.master) {
       await this.store.set(routeKey(routeId), { value: { ...route.value, master: { ...route.value.master, tags } }, savedAt: route.savedAt })
-    }
-    const entry = await this.store.get(masterKey(routeId)).catch(() => undefined)
-    if (entry && isMasterEntry(entry.value) && entry.value.master) {
-      await this.store.set(masterKey(routeId), { value: { master: { ...entry.value.master, tags } }, savedAt: entry.savedAt })
     }
   }
 
@@ -603,18 +598,14 @@ export class RouteLoader {
   }
 
   /**
-   * The route_master of a route: a master, null when the route has none, or undefined when the OSM API
-   * could not answer. Each answer is saved, null included, so a route is asked about once.
+   * The route_master of a route, asked from the API each time the route is fetched: a master, null when the
+   * route has none, or undefined when the OSM API could not answer. The master is saved with its route, not
+   * on its own, so a separate master copy could not go stale and keep showing old tags after an edit.
    */
   private async masterOf(id: number, signal: AbortSignal): Promise<RouteMaster | null | undefined> {
-    const key = masterKey(id)
-    const saved = await this.store.get(key).catch(() => undefined)
-    if (saved && isMasterEntry(saved.value)) return saved.value.master
     try {
       const text = await this.request(`${this.apiUrl}/api/0.6/relation/${id}/relations.json`, signal)
-      const master = routeMasterOf(parseOsmJson(text))
-      await this.store.set(key, { value: { master }, savedAt: this.now() }).catch(() => undefined)
-      return master
+      return routeMasterOf(parseOsmJson(text))
     } catch (error) {
       if (signal.aborted) throw error
       return undefined
@@ -1029,10 +1020,6 @@ function routeKey(id: number): string {
   return `${ROUTE_PREFIX}${id}`
 }
 
-function masterKey(id: number): string {
-  return `${MASTER_PREFIX}${id}`
-}
-
 type FetchRoute = (id: number, s: AbortSignal) => Promise<RouteSource>
 
 /** The route_master in the parent relations of a route, or null when there is none. Relations are read in id order. */
@@ -1041,12 +1028,6 @@ export function routeMasterOf(data: OsmData): RouteMaster | null {
     if (relation.tags.type === 'route_master') return { id, tags: relation.tags }
   }
   return null
-}
-
-function isMasterEntry(value: unknown): value is { master: RouteMaster | null } {
-  if (typeof value !== 'object' || value === null || !('master' in value)) return false
-  const master = (value as { master: unknown }).master
-  return master === null || (typeof master === 'object' && master !== null)
 }
 
 function cellStoreKey(key: string): string {

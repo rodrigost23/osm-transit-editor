@@ -235,21 +235,17 @@ describe('upload helpers', () => {
     expect(set).toHaveBeenCalledWith(expect.any(String), { value: { lines: [], tags: { name: 'B' } }, savedAt: 5 })
   })
 
-  it('updates the master tags in the saved route and master entries', async () => {
+  it('updates the master tags in the saved route', async () => {
     const entries = new Map<string, { value: unknown; savedAt: number }>()
     const store = {
       get: vi.fn(async (key: string) => {
         if (key.startsWith('route/')) return { value: { lines: [], tags: {}, master: { id: 9, tags: { colour: 'red' } } }, savedAt: 3 }
-        if (key.startsWith('master/')) return { value: { master: { id: 9, tags: { colour: 'red' } } }, savedAt: 4 }
         return undefined
       }),
       set: vi.fn(async (key: string, entry: { value: unknown; savedAt: number }) => void entries.set(key, entry)),
     }
     await new RouteLoader(API, { store }).updateMasterTags(42, { colour: 'blue' })
-    expect([...entries.values()]).toEqual([
-      { value: { lines: [], tags: {}, master: { id: 9, tags: { colour: 'blue' } } }, savedAt: 3 },
-      { value: { master: { id: 9, tags: { colour: 'blue' } } }, savedAt: 4 },
-    ])
+    expect([...entries.values()]).toEqual([{ value: { lines: [], tags: {}, master: { id: 9, tags: { colour: 'blue' } } }, savedAt: 3 }])
   })
 
   it('leaves a missing route alone', async () => {
