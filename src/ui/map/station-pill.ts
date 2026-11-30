@@ -1,17 +1,14 @@
 import type * as maplibregl from 'maplibre-gl'
 
-// Image size in pixels, at the pixel ratio below: the height is 8 CSS pixels, the width grows per line.
+// Image size in pixels, at the pixel ratio below: 14 by 8 CSS pixels.
+const WIDTH = 28
 const HEIGHT = 16
 const PIXEL_RATIO = 2
-// Each line gets a dot of this radius, spaced along the long side of the shape.
-const DOT_RADIUS = 4
-const DOT_SPACING = 10
-const END_PADDING = 6
-
-/** The width of the shape for a number of lines, in image pixels. */
-export function pillWidth(lines: number): number {
-  return 2 * END_PADDING + (lines - 1) * DOT_SPACING + 2 * DOT_RADIUS
-}
+const BORDER = 4
+// The width of one diagonal stripe, in image pixels.
+const STRIPE = 8
+// How far the stripes reach past the shape, so the rotated bands cover all of it.
+const REACH = WIDTH + HEIGHT
 
 /** The name of the image for a station served by the given lines, one colour each, in line order. */
 export function pillImageName(colours: readonly string[]): string {
@@ -30,27 +27,36 @@ function pillPath(context: CanvasRenderingContext2D, x: number, y: number, width
 }
 
 /**
- * Adds the image of a station shared by several lines to the map, once: a white capsule with one coloured dot
- * per line, in line order. The long side is horizontal, so the icon turns to lie across the track.
+ * Adds the image of a station shape to the map, once. The outline is made of diagonal stripes, one colour
+ * per line, repeating in line order. Inside, a white pill frames the stripes as a border. The long side is
+ * horizontal, so the icon turns to lie across the track.
  */
 export function ensurePillImage(map: maplibregl.Map, colours: readonly string[]): string {
   const name = pillImageName(colours)
   if (map.hasImage(name) || colours.length === 0) return name
-  const width = pillWidth(colours.length)
   const canvas = document.createElement('canvas')
-  canvas.width = width
+  canvas.width = WIDTH
   canvas.height = HEIGHT
   const context = canvas.getContext('2d')
   if (!context) return name
-  pillPath(context, 0, 0, width, HEIGHT)
+  context.save()
+  pillPath(context, 0, 0, WIDTH, HEIGHT)
+  context.clip()
+  // Stripes run diagonally: a rotated frame, centred on the shape, with one band per colour, repeated.
+  context.translate(WIDTH / 2, HEIGHT / 2)
+  context.rotate(-Math.PI / 4)
+  const cycle = STRIPE * colours.length
+  for (let start = -REACH; start < REACH; start += cycle) {
+    colours.forEach((colour, index) => {
+      context.fillStyle = colour
+      context.fillRect(start + index * STRIPE, -REACH, STRIPE, 2 * REACH)
+    })
+  }
+  context.restore()
+  // The white inside, so the stripes read as a border.
+  pillPath(context, BORDER, BORDER, WIDTH - 2 * BORDER, HEIGHT - 2 * BORDER)
   context.fillStyle = '#ffffff'
   context.fill()
-  colours.forEach((colour, index) => {
-    context.beginPath()
-    context.arc(END_PADDING + DOT_RADIUS + index * DOT_SPACING, HEIGHT / 2, DOT_RADIUS, 0, 2 * Math.PI)
-    context.fillStyle = colour
-    context.fill()
-  })
-  map.addImage(name, context.getImageData(0, 0, width, HEIGHT), { pixelRatio: PIXEL_RATIO })
+  map.addImage(name, context.getImageData(0, 0, WIDTH, HEIGHT), { pixelRatio: PIXEL_RATIO })
   return name
 }

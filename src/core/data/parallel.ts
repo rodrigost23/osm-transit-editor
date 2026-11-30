@@ -90,11 +90,3 @@ export function sharedTrackColours(runs: readonly Run[], zoom: number): string[]
   })
   return runs.map((_, index) => [...(tracks.get(find(index)) ?? [])])
 }
-
-/** Spacing between the lanes of lines running along one track, in screen pixels: 4 px line, 2 px casing each side. */
-export const LANE_SPACING = 8
-
-/** The screen offset, in pixels, of lane `index` out of `count` lanes, centred on the track. */
-export function laneOffset(index: number, count: number): number {
-  return (index - (count - 1) / 2) * LANE_SPACING
-}
