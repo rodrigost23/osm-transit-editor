@@ -49,7 +49,7 @@ export function ensurePillImage(map: maplibregl.Map, colours: readonly string[])
   context.fillStyle = '#ffffff'
   context.fill()
   context.lineWidth = BORDER
-  context.strokeStyle = '#1b2430'
+  context.strokeStyle = '#c9ced6'
   context.stroke()
   colours.forEach((colour, index) => {
     context.beginPath()
