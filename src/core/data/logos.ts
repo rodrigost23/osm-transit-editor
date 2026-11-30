@@ -37,12 +37,18 @@ function linkedItems(claims: Claims, property: string): string[] {
   })
 }
 
-/** The logo file of an item: the preferred one, else the first. */
-function logoFile(claims: Claims): string | undefined {
-  const logos = (claims.P154 ?? []).filter((claim) => claim.rank !== 'deprecated' && typeof claim.mainsnak?.datavalue?.value === 'string')
+/** The image file of an item under a property: the preferred one, else the first. */
+function imageFile(claims: Claims, property: ImageProperty): string | undefined {
+  const logos = (claims[property] ?? []).filter((claim) => claim.rank !== 'deprecated' && typeof claim.mainsnak?.datavalue?.value === 'string')
   const best = logos.find((claim) => claim.rank === 'preferred') ?? logos[0]
   return best?.mainsnak?.datavalue?.value as string | undefined
 }
+
+/**
+ * P154 (logo image) is the full logo, text included. P2910 (icon) is the small symbol that can stand in
+ * for the mode icon in a list. Networks without a P2910 have no symbol.
+ */
+export type ImageProperty = 'P154' | 'P2910'
 
 export type FetchLike = (url: string) => Promise<{ ok: boolean; json(): Promise<unknown> }>
 
@@ -61,7 +67,7 @@ async function fetchClaims(ids: string[], fetchFn: FetchLike): Promise<Record<st
  * From the line item the search goes through the links to a network, up to a few levels,
  * and the line's own logo is skipped.
  */
-export async function findLogoFile(tags: Record<string, string>, fetchFn: FetchLike): Promise<string | null> {
+export async function findLogoFile(tags: Record<string, string>, fetchFn: FetchLike, property: ImageProperty = 'P154'): Promise<string | null> {
   const network = qid(tags['network:wikidata'])
   const line = qid(tags.wikidata)
   const seen = new Set<string>()
@@ -76,7 +82,7 @@ export async function findLogoFile(tags: Record<string, string>, fetchFn: FetchL
     for (const id of ids) {
       const claims = entities[id] ?? {}
       if (!(skipFirst && depth === 0)) {
-        const file = logoFile(claims)
+        const file = imageFile(claims, property)
         if (file) return file
       }
       for (const property of NETWORK_LINKS) next.push(...linkedItems(claims, property))
@@ -91,11 +97,12 @@ export function logoUrl(file: string, width: number): string {
   return `${COMMONS_FILE}${encodeURIComponent(file)}?width=${width}`
 }
 
-/** The cache key for the logo of the given tags, or undefined when they carry no Wikidata item. */
-function cacheKey(tags: Record<string, string>): string | undefined {
+/** The cache key for the image of the given tags, or undefined when they carry no Wikidata item. */
+function cacheKey(tags: Record<string, string>, property: ImageProperty): string | undefined {
   const network = qid(tags['network:wikidata'])
   const line = qid(tags.wikidata)
-  return network ? `logo:n:${network}` : line ? `logo:l:${line}` : undefined
+  const prefix = property === 'P154' ? 'logo' : 'symbol'
+  return network ? `${prefix}:n:${network}` : line ? `${prefix}:l:${line}` : undefined
 }
 
 const pending = new Map<string, Promise<string | null>>()
@@ -104,8 +111,14 @@ const pending = new Map<string, Promise<string | null>>()
  * The logo file for the tags of a line or network, cached in the store. Found logos are kept
  * 30 days, misses 7. Resolves to null when there is no logo or Wikidata cannot be reached.
  */
-export function networkLogo(tags: Record<string, string>, store: Store, fetchFn: FetchLike, now: () => number = Date.now): Promise<string | null> {
-  const key = cacheKey(tags)
+export function networkLogo(
+  tags: Record<string, string>,
+  store: Store,
+  fetchFn: FetchLike,
+  now: () => number = Date.now,
+  property: ImageProperty = 'P154',
+): Promise<string | null> {
+  const key = cacheKey(tags, property)
   if (!key) return Promise.resolve(null)
   const running = pending.get(key)
   if (running) return running
@@ -117,7 +130,7 @@ export function networkLogo(tags: Record<string, string>, store: Store, fetchFn:
       if (age < (file === null ? MISSING_TTL_MS : FOUND_TTL_MS)) return file
     }
     try {
-      const found = await findLogoFile(tags, fetchFn)
+      const found = await findLogoFile(tags, fetchFn, property)
       await store.set(key, { value: found, savedAt: now() }).catch(() => undefined)
       return found
     } catch {

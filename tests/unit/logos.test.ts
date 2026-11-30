@@ -33,6 +33,29 @@ describe('findLogoFile', () => {
   })
 })
 
+describe('symbol lookup', () => {
+  const withIcon: Record<string, Claims> = {
+    Q1: { P154: [item('Full.svg')], P2910: [item('Icon.svg')], P16: [item({ id: 'Q2' })] },
+    Q2: { P154: [item('NetworkFull.svg')], P2910: [item('NetworkIcon.svg')] },
+  }
+
+  it('finds the P2910 icon of the network, not its full logo', async () => {
+    expect(await findLogoFile({ wikidata: 'Q1' }, wikidata(withIcon), 'P2910')).toBe('NetworkIcon.svg')
+  })
+
+  it('returns null for the icon of a line item that has no network icon', async () => {
+    expect(await findLogoFile({ wikidata: 'Q1' }, wikidata({ Q1: { P2910: [item('Own.svg')] } }), 'P2910')).toBeNull()
+  })
+
+  it('keeps the symbol and the logo apart in the store', async () => {
+    const store = new MemoryStore(10)
+    const tags = { 'network:wikidata': 'Q2' }
+    const fetchFn = wikidata(withIcon)
+    expect(await networkLogo(tags, store, fetchFn)).toBe('NetworkFull.svg')
+    expect(await networkLogo(tags, store, fetchFn, Date.now, 'P2910')).toBe('NetworkIcon.svg')
+  })
+})
+
 describe('networkLogo', () => {
   it('asks Wikidata once and then answers from the store', async () => {
     const calls: string[] = []

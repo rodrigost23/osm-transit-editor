@@ -57,7 +57,7 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
             <span>{modeLabel(current)}</span>
           </p>
         </div>
-        <NetworkLogo tags={header.tags} size={20} className="mt-1 flex-none object-contain" />
+        <NetworkLogo tags={header.tags} size={24} className="mt-0.5 flex-none self-center object-contain" />
         <Button variant="ghost" size="sm" onClick={onBack}>
           ← Lines
         </Button>

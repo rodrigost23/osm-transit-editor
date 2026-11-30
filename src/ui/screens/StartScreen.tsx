@@ -348,8 +348,13 @@ export function StartScreen() {
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[13px] leading-5 font-semibold">{displayLineName(group[0])}</span>
                           <span className="flex min-w-0 items-center gap-1 text-caption leading-4 text-ink-subtle">
-                            <NetworkLogo tags={lineHeader(group[0]).tags} size={14} className="mr-0.5 flex-none object-contain" />
-                            <ModeIcon mode={group[0].tags.route ?? ''} className="flex-none" />
+                            <NetworkLogo
+                              tags={lineHeader(group[0]).tags}
+                              size={14}
+                              property="P2910"
+                              className="flex-none object-contain"
+                              fallback={<ModeIcon mode={group[0].tags.route ?? ''} className="flex-none" />}
+                            />
                             <span className="truncate">{modeLabel(group[0])}</span>
                           </span>
                         </span>
