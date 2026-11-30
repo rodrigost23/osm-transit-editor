@@ -48,7 +48,7 @@ export function RouteSelect({ variants, currentId, onChoose }: RouteSelectProps)
       <Select value={String(current.id)} onValueChange={choose} disabled={flat}>
         <SelectTrigger
           aria-label="Route"
-          className={flat ? 'h-auto w-full min-w-0 flex-1 bg-surface-sunken py-1.5 [&>svg]:hidden' : 'h-auto w-full min-w-0 flex-1 py-1.5'}
+          className={flat ? 'h-auto w-full min-w-0 flex-1 bg-surface-sunken py-1.5 data-[size=default]:h-auto [&>svg]:hidden' : 'h-auto w-full min-w-0 flex-1 py-1.5 data-[size=default]:h-auto'}
         >
           <SelectValue>
             <RouteLines variant={current} />
