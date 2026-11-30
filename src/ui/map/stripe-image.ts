@@ -49,7 +49,7 @@ export function ensureDotImage(map: maplibregl.Map, colours: readonly string[]):
   context.beginPath()
   context.arc(centre, centre, centre, 0, 2 * Math.PI)
   context.clip()
-  paintStripes(context, colours, 8, DOT_SIZE)
+  paintStripes(context, colours, DOT_SIZE / colours.length, DOT_SIZE)
   context.restore()
   context.beginPath()
   context.arc(centre, centre, DOT_INNER, 0, 2 * Math.PI)
