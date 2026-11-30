@@ -66,7 +66,7 @@ export interface UploadResult {
 export type Fetcher = typeof fetch
 
 function messageFor(status: number, body: string): string {
-  if (status === 401) return 'OpenStreetMap refused the login. Log in again and retry.'
+  if (status === 401) return 'Your OpenStreetMap login expired. Your edits are still here. Log in again (top right), then upload.'
   if (status === 403) return 'OpenStreetMap does not allow this account to make the change (HTTP 403).'
   if (status === 409) return 'The route changed on OpenStreetMap after it was loaded. Nothing was saved.'
   const detail = body.replace(/\s+/g, ' ').trim().slice(0, 200)

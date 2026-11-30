@@ -70,7 +70,7 @@ export function UploadDialog({ changes, onClose, onSaved, onReload, onResolve }:
     setConflict(false)
     try {
       const token = loadToken(browserStorage('localStorage'))
-      if (!token) throw new OsmWriteError(401, 'Log in again before saving.')
+      if (!token) throw new OsmWriteError(401, 'Your OpenStreetMap login expired. Your edits are still here. Log in again (top right), then upload.')
       const outcome = await uploadRelationEdits(config.osmApiUrl, token, {
         edits: changes.map((change) => ({ relationId: change.relationId, baseTags: change.base, tags: change.tags })),
         comment,
@@ -172,7 +172,11 @@ export function UploadDialog({ changes, onClose, onSaved, onReload, onResolve }:
             </>
           )}
           <div aria-live="polite">
-            {error && <p className="text-danger">{error}</p>}
+            {error && (
+              <p className={error.startsWith('Your OpenStreetMap login expired') ? 'text-warning' : 'text-danger'} role="alert">
+                {error}
+              </p>
+            )}
             {conflictInfo && (
               <div className="space-y-3 rounded-lg border border-border p-3">
                 <p className="font-semibold">Conflict in relation {conflictInfo.relationId}</p>
