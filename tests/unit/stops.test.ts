@@ -202,15 +202,16 @@ describe('contrastText', () => {
 describe('linesToGeoJSON', () => {
   const tags = { ref: '1', network: 'Metrô', operator: 'Metrô Rio', colour: '#f58220' }
 
-  it('draws one line per line name, from its longest route, without the branches of the others', () => {
+  it('draws each way of a line once: the longest route first, then the ways only another route runs', () => {
     const forward: RouteSource = { id: 5, tags, lines: [[[0, 0], [1, 1]], [[1, 1], [2, 2]]], ways: [100, 101] }
-    // The other direction stops short and takes a side branch: only the longer route is drawn.
+    // The other direction shares way 101 and takes a side way 300 of its own: that way is drawn too.
     const backward: RouteSource = { id: 6, tags, lines: [[[2, 2], [1, 1]], [[1, 1], [1.2, 0.2]]], ways: [101, 300] }
     const other: RouteSource = { id: 9, tags: { ref: '2' }, lines: [[[5, 5], [6, 6]]], ways: [200] }
     const collection = linesToGeoJSON([backward, forward, other])
     expect(collection.features.map((feature) => feature.geometry.coordinates)).toEqual([
       [[0, 0], [1, 1]],
       [[1, 1], [2, 2]],
+      [[1, 1], [1.2, 0.2]],
       [[5, 5], [6, 6]],
     ])
     expect(collection.features[0].properties.colour).toBe('#f58220')
