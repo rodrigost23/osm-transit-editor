@@ -243,33 +243,6 @@ export function modeName(mode: string): string {
   return MODE_LABELS[mode] ?? mode
 }
 
-/** The middle vertex of the longest line of a route, where its badge is drawn. */
-function badgePoint(route: RouteSource): [number, number] | null {
-  let longest: [number, number][] | undefined
-  for (const line of route.lines) if (!longest || line.length > longest.length) longest = line
-  if (!longest || longest.length === 0) return null
-  return longest[Math.floor(longest.length / 2)]
-}
-
-/** One round badge per line, carrying its ref, in the line's colour. */
-export function badgesToGeoJSON(routes: readonly RouteSource[]): PointCollection {
-  return {
-    type: 'FeatureCollection',
-    features: groupLines(routes).flatMap((group) => {
-      const point = badgePoint({ id: 0, tags: {}, lines: group.flatMap((route) => route.lines) })
-      if (!point) return []
-      const { colour } = resolveColour(group[0].tags.colour)
-      return [
-        {
-          type: 'Feature' as const,
-          geometry: { type: 'Point' as const, coordinates: point },
-          properties: { ref: group[0].tags.ref ?? '', lineKey: lineKey(group[0]), colour, textColour: contrastText(colour), mode: modeLabel(group[0]) },
-        },
-      ]
-    }),
-  }
-}
-
 /** Distance between two parallel tracks in the zoomed-out view, in pixels. Lines are 3 px wide. */
 export const PARALLEL_SPACING = 4
 

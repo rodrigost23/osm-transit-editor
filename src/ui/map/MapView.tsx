@@ -4,7 +4,6 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { config } from '@/core/config'
 import {
-  badgesToGeoJSON,
   linesToGeoJSON,
   platformsToGeoJSON,
   RouteChangeTracker,
@@ -27,7 +26,6 @@ import { casingColour, needsCasing } from '@/ui/colour'
 import {
   emphasize,
   lineWidth,
-  hoveredLineMatch,
   hoveredStationMatch,
   isActive,
   litLines,
@@ -58,10 +56,6 @@ const LAYER_ID = 'transit-routes-line'
 // Zoomed out, one line per route name, drawn from the visible zoom up to the zoom where routes take over.
 const OVERVIEW_SOURCE_ID = 'transit-overview'
 const OVERVIEW_LAYER_ID = 'transit-overview-line'
-const BADGE_SOURCE_ID = 'transit-badges'
-const BADGE_LAYER_ID = 'transit-badges-circle'
-const BADGE_TEXT_ID = 'transit-badges-ref'
-const BADGE_MODE_ID = 'transit-badges-mode'
 const STOP_SOURCE_ID = 'transit-stops'
 const STOP_LAYER_ID = 'transit-stops-circle'
 const STOP_ALL_LAYER_ID = 'transit-stops-all-circle'
@@ -69,13 +63,12 @@ const STOP_LABEL_ID = 'transit-stops-name'
 // Platform outlines, drawn as dashed lines beside the track from the zoom where stops are drawn.
 const PLATFORM_SOURCE_ID = 'transit-platforms'
 const PLATFORM_LAYER_ID = 'transit-platforms-line'
-// Layers a pointer can hover: the lines, their badges and the stations.
-const HOVER_LAYERS = [LAYER_ID, OVERVIEW_LAYER_ID, BADGE_LAYER_ID, STOP_LAYER_ID, STOP_ALL_LAYER_ID]
+// Layers a pointer can hover: the lines and the stations.
+const HOVER_LAYERS = [LAYER_ID, OVERVIEW_LAYER_ID, STOP_LAYER_ID, STOP_ALL_LAYER_ID]
 // Stations served by two lines are drawn as a pill over their dot, with the colour of each line.
 const PILL_SOURCE_ID = 'transit-shared-stations'
 const PILL_LAYER_ID = 'transit-shared-stations-pill'
 // Badges are too crowded to read below this zoom.
-const BADGE_MIN_ZOOM = 12
 // Stations are drawn, and named, from this zoom on.
 const STOP_MIN_ZOOM = 14
 // The radius of a station dot, growing from the lowest visible zoom to STOP_MIN_ZOOM.
@@ -246,21 +239,19 @@ export function MapView({
     })
     const lookups = () => ({
       source: map.getSource<maplibregl.GeoJSONSource>(SOURCE_ID),
-      badges: map.getSource<maplibregl.GeoJSONSource>(BADGE_SOURCE_ID),
       stops: map.getSource<maplibregl.GeoJSONSource>(STOP_SOURCE_ID),
       platforms: map.getSource<maplibregl.GeoJSONSource>(PLATFORM_SOURCE_ID),
       pills: map.getSource<maplibregl.GeoJSONSource>(PILL_SOURCE_ID),
       overview: map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID),
     })
-    // Lines, badges and stations come from the same routes, so they are set together.
+    // Lines and stations come from the same routes, so they are set together.
     const show = (all: RouteSource[], next: RouteCollection) => {
-      const { source, badges, stops, platforms, pills, overview } = lookups()
+      const { source, stops, platforms, pills, overview } = lookups()
       if (!source) return
       const routes = all.filter(shownMode)
       setModesOnMap([...new Set([...seen.values()].map((route) => route.tags.route ?? ''))].filter(Boolean))
       source.setData(withCasing(next))
       overview?.setData(withCasing(linesToGeoJSON(routes, map.getZoom())))
-      badges?.setData(badgesToGeoJSON(routes))
       shownRoutes = routes
       stops?.setData(stopsToGeoJSON(routes, map.getZoom()))
       platforms?.setData(platformsToGeoJSON(routes))
@@ -402,7 +393,6 @@ export function MapView({
       const active = isActive(highlight)
       const lineOpacity = opacityFor(active, litLines(highlight))
       const stationOpacity = opacityFor(active, litStations(highlight))
-      const lineMatch = hoveredLineMatch(highlight)
       const stationMatch = hoveredStationMatch(highlight)
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-width', 3)
@@ -412,11 +402,6 @@ export function MapView({
       map.setPaintProperty(CASING_LAYER_ID, 'line-width', lineWidth(4, 4))
       map.setPaintProperty(LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(LAYER_ID, 'line-width', lineWidth(4))
-      map.setPaintProperty(BADGE_LAYER_ID, 'circle-opacity', lineOpacity)
-      map.setPaintProperty(BADGE_LAYER_ID, 'circle-stroke-opacity', lineOpacity)
-      map.setPaintProperty(BADGE_LAYER_ID, 'circle-radius', emphasize(10, 2, lineMatch))
-      map.setPaintProperty(BADGE_TEXT_ID, 'text-opacity', lineOpacity)
-      map.setPaintProperty(BADGE_MODE_ID, 'text-opacity', lineOpacity)
       map.setPaintProperty(PILL_LAYER_ID, 'icon-opacity', stationOpacity)
       map.setPaintProperty(PLATFORM_LAYER_ID, 'line-opacity', stationOpacity)
       map.setPaintProperty(STOP_LAYER_ID, 'circle-opacity', stationOpacity)
@@ -461,7 +446,6 @@ export function MapView({
         // Lines sharing a track are offset sideways, so they run side by side.
         paint: { 'line-color': ['get', 'colour'], 'line-width': 3 },
       })
-      map.addSource(BADGE_SOURCE_ID, { type: 'geojson', data: emptyPoints })
       map.addSource(STOP_SOURCE_ID, { type: 'geojson', data: emptyPoints })
       map.addSource(PLATFORM_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
       map.addSource(PILL_SOURCE_ID, { type: 'geojson', data: emptyPoints })
@@ -492,7 +476,7 @@ export function MapView({
         layout: { 'line-cap': 'butt', 'line-join': 'round' },
         paint: { 'line-color': ['get', 'colour'], 'line-width': 5, 'line-dasharray': [2, 1.5] },
       })
-      // Stations sit under the badges. Zoomed out, one dot per station; from STOP_MIN_ZOOM on, one dot
+      // Stations sit under the lines. Zoomed out, one dot per station; from STOP_MIN_ZOOM on, one dot
       // per stop, so a station served by parallel tracks shows a dot on each.
       map.addLayer({
         id: STOP_LAYER_ID,
@@ -544,31 +528,6 @@ export function MapView({
         layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 0.9], 'text-anchor': 'top' },
         paint: { 'text-color': '#1b2430', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
       })
-      // One round badge per line, carrying its ref in the line's colour, on the middle of its track.
-      map.addLayer({
-        id: BADGE_LAYER_ID,
-        type: 'circle',
-        source: BADGE_SOURCE_ID,
-        minzoom: BADGE_MIN_ZOOM,
-        paint: { 'circle-radius': 10, 'circle-color': ['get', 'colour'], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.5 },
-      })
-      map.addLayer({
-        id: BADGE_TEXT_ID,
-        type: 'symbol',
-        source: BADGE_SOURCE_ID,
-        minzoom: BADGE_MIN_ZOOM,
-        layout: { 'text-field': ['get', 'ref'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-allow-overlap': true },
-        paint: { 'text-color': ['get', 'textColour'] },
-      })
-      // The mode, as a short word above the badge.
-      map.addLayer({
-        id: BADGE_MODE_ID,
-        type: 'symbol',
-        source: BADGE_SOURCE_ID,
-        minzoom: BADGE_MIN_ZOOM,
-        layout: { 'text-field': ['get', 'mode'], 'text-font': ['Noto Sans Regular'], 'text-size': 10, 'text-offset': [0, -1.6], 'text-allow-overlap': true },
-        paint: { 'text-color': '#3f4a58', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
-      })
       // Clicking a line selects it, and clicking the selected line again clears the selection.
       map.on('click', [LAYER_ID, OVERVIEW_LAYER_ID], (event) => {
         const id = Number(event.features?.[0]?.properties?.relationId)
@@ -579,12 +538,12 @@ export function MapView({
           return selectedRoute && route && lineKey(selectedRoute) === lineKey(route) ? null : id
         })
       })
-      // A click on empty map clears the selection. Clicks on lines, stations and badges do not.
+      // A click on empty map clears the selection. Clicks on lines and stations do not.
       map.on('click', (event) => {
-        const layers = [...HOVER_LAYERS, PILL_LAYER_ID, STOP_LABEL_ID, BADGE_TEXT_ID, BADGE_MODE_ID].filter((id) => map.getLayer(id))
+        const layers = [...HOVER_LAYERS, PILL_LAYER_ID, STOP_LABEL_ID].filter((id) => map.getLayer(id))
         if (map.queryRenderedFeatures(event.point, { layers }).length === 0) setSelectedId(null)
       })
-      // Hovering a line, badge or station highlights it and shows a pointer. A line is also reported to
+      // Hovering a line or station highlights it and shows a pointer. A line is also reported to
       // the parent, which highlights its item in the list.
       map.on('mousemove', (event) => {
         const layers = HOVER_LAYERS.filter((id) => map.getLayer(id))

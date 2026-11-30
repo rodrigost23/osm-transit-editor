@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  badgesToGeoJSON,
   contrastText,
   linesToGeoJSON,
   modeLabel,
@@ -165,25 +164,6 @@ describe('stopsToGeoJSON', () => {
 
   it('treats routes saved without stops as having none', () => {
     expect(stopsToGeoJSON([route(1, '#fff')]).features).toEqual([])
-  })
-})
-
-describe('badgesToGeoJSON', () => {
-  it('puts a badge on the middle vertex of the longest line, with readable text', () => {
-    const collection = badgesToGeoJSON([
-      {
-        id: 1,
-        tags: { ref: '1', colour: '#ffffff' },
-        lines: [
-          [[0, 0], [1, 1]],
-          [[5, 5], [6, 6], [7, 7]],
-        ],
-      },
-      { id: 2, tags: { ref: '2' }, lines: [] },
-    ])
-    expect(collection.features).toHaveLength(1)
-    expect(collection.features[0].geometry.coordinates).toEqual([6, 6])
-    expect(collection.features[0].properties).toEqual({ ref: '1', lineKey: '1||', colour: '#ffffff', textColour: '#000000', mode: '' })
   })
 })
 
