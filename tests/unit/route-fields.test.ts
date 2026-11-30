@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { isColourKey, joinTags, missingRequired, splitTags } from '@/core/osm/route-fields'
+import { isColourKey, joinTags, missingRequired, splitTags, withAutoTags } from '@/core/osm/route-fields'
 
 describe('route fields', () => {
   it('splits standard fields from the other tags and joins them back', () => {
-    const tags = { type: 'route', route: 'subway', ref: '1', colour: '#00a651', 'name:pt': 'Linha 1', fee: 'yes' }
+    const tags = { route: 'subway', ref: '1', colour: '#00a651', 'name:pt': 'Linha 1', fee: 'yes' }
     const { fields, extra } = splitTags(tags)
     expect(fields.route).toBe('subway')
     expect(fields.from).toBe('')
@@ -15,16 +15,19 @@ describe('route fields', () => {
   })
 
   it('leaves out empty fields, so clearing a field removes the tag', () => {
-    const { fields } = splitTags({ type: 'route', route: 'bus', ref: '5' })
-    expect(joinTags({ ...fields, ref: ' ' }, []).map((entry) => entry.key)).toEqual(['type', 'route'])
+    const { fields } = splitTags({ route: 'bus', ref: '5' })
+    expect(joinTags({ ...fields, ref: ' ' }, []).map((entry) => entry.key)).toEqual(['route'])
   })
 
   it('names the required tags that are empty', () => {
-    expect(missingRequired(splitTags({ type: 'route' }).fields)).toEqual([
-      'The required tag "route" is empty.',
-      'The required tag "ref" is empty.',
-    ])
-    expect(missingRequired(splitTags({ type: 'route', route: 'bus', ref: '5' }).fields)).toEqual([])
+    expect(missingRequired(splitTags({}).fields)).toEqual(['The required tag "route" is empty.', 'The required tag "ref" is empty.'])
+    expect(missingRequired(splitTags({ route: 'bus', ref: '5' }).fields)).toEqual([])
+  })
+
+  it('hides the automatic tags and adds them on save', () => {
+    const { extra } = splitTags({ type: 'route', 'public_transport:version': '2', fee: 'yes' })
+    expect(extra).toEqual([{ key: 'fee', value: 'yes' }])
+    expect(withAutoTags({ route: 'bus' })).toEqual({ route: 'bus', type: 'route', 'public_transport:version': '2' })
   })
 
   it('knows the colour tags', () => {

@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react'
 import type { RouteSource } from '@/core/data/geojson'
 import { resolveColour } from '@/core/data/colour'
-import { isColourKey, joinTags, missingRequired, ROUTE_FIELDS, splitTags, type RouteField } from '@/core/osm/route-fields'
+import { isColourKey, joinTags, missingRequired, ROUTE_FIELDS, splitTags, withAutoTags, type RouteField } from '@/core/osm/route-fields'
 import { checkTags, diffSize, entriesToTags, MAX_TAG_LENGTH, tagDiff, type TagDiff, type TagEntry } from '@/core/osm/tags'
 import { changesetLinks, ConflictError, OsmWriteError, uploadRelationTags, type UploadResult } from '@/core/osm/upload'
 import { config } from '@/core/config'
@@ -71,7 +71,9 @@ export function RouteTagsPanel({ line, onSaved, onReload }: RouteTagsPanelProps)
   const entries = joinTags(fields, rows.map(({ key, value }) => ({ key, value })))
   const issues = checkTags(entries)
   const warnings = [...missingRequired(fields), ...issues.warnings]
-  const next = entriesToTags(entries)
+  const edited = entriesToTags(entries)
+  // type and public_transport:version have one possible value, so they are filled in once something else changed.
+  const next = diffSize(tagDiff(line.tags, edited)) === 0 ? edited : withAutoTags(edited)
   const diff = tagDiff(line.tags, next)
   const changes = diffSize(diff)
 
@@ -149,14 +151,7 @@ export function RouteTagsPanel({ line, onSaved, onReload }: RouteTagsPanelProps)
 
         {loggedIn && (
           <>
-            <section className="space-y-2">
-              <h3 className="ui-overline">Required</h3>
-              {ROUTE_FIELDS.filter((field) => field.required).map(renderField)}
-            </section>
-            <section className="space-y-2">
-              <h3 className="ui-overline">Recommended</h3>
-              {ROUTE_FIELDS.filter((field) => !field.required).map(renderField)}
-            </section>
+            <section className="space-y-2">{ROUTE_FIELDS.map(renderField)}</section>
             <section className="space-y-2">
               <h3 className="ui-overline">Additional tags</h3>
               {rows.map((row) => (

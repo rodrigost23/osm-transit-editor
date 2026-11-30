@@ -18,7 +18,6 @@ export interface RouteField {
 const MODES = ['bus', 'trolleybus', 'train', 'subway', 'light_rail', 'tram', 'ferry', 'monorail', 'funicular', 'share_taxi']
 
 export const ROUTE_FIELDS: RouteField[] = [
-  { key: 'type', label: 'Type', required: true, kind: 'select', options: ['route'] },
   { key: 'route', label: 'Mode', required: true, kind: 'select', options: MODES },
   { key: 'ref', label: 'Line reference', required: true, kind: 'text', placeholder: '1' },
   { key: 'name', label: 'Name', required: false, kind: 'text', placeholder: 'Subway 1: A => B' },
@@ -28,14 +27,21 @@ export const ROUTE_FIELDS: RouteField[] = [
   { key: 'network', label: 'Network', required: false, kind: 'text' },
   { key: 'operator', label: 'Operator', required: false, kind: 'text' },
   { key: 'colour', label: 'Colour', required: false, kind: 'colour', placeholder: '#00a651' },
-  { key: 'public_transport:version', label: 'PT version', required: false, kind: 'select', options: ['2'] },
   { key: 'official_name', label: 'Official name', required: false, kind: 'text' },
   { key: 'interval', label: 'Interval', required: false, kind: 'text', placeholder: '10' },
   { key: 'duration', label: 'Duration', required: false, kind: 'text', placeholder: '00:45' },
   { key: 'opening_hours', label: 'Opening hours', required: false, kind: 'text', placeholder: 'Mo-Su 05:00-24:00' },
 ]
 
-const FIELD_KEYS = new Set(ROUTE_FIELDS.map((field) => field.key))
+/** Tags with a single possible value. They are filled in on save and not shown in the editor. */
+export const AUTO_TAGS: Record<string, string> = { type: 'route', 'public_transport:version': '2' }
+
+const HIDDEN_KEYS = new Set([...ROUTE_FIELDS.map((field) => field.key), ...Object.keys(AUTO_TAGS)])
+
+/** The tags to save: the edited ones, plus the automatic tags once something has been edited. */
+export function withAutoTags(tags: Record<string, string>): Record<string, string> {
+  return { ...tags, ...AUTO_TAGS }
+}
 
 /** Whether a tag shows a colour, so the editor can draw a swatch next to it. */
 export function isColourKey(key: string): boolean {
@@ -47,7 +53,7 @@ export function splitTags(tags: Record<string, string>): { fields: Record<string
   const fields: Record<string, string> = {}
   for (const field of ROUTE_FIELDS) fields[field.key] = tags[field.key] ?? ''
   const extra = Object.keys(tags)
-    .filter((key) => !FIELD_KEYS.has(key))
+    .filter((key) => !HIDDEN_KEYS.has(key))
     .sort()
     .map((key) => ({ key, value: tags[key] }))
   return { fields, extra }
