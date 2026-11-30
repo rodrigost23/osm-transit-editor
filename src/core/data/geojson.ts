@@ -101,14 +101,14 @@ export class RouteChangeTracker {
   }
 }
 
-/** The name of the image of a station dot in the given colours, the top line first. */
+/** The name of the image of a station dot in the given colours, the line drawn on top. */
 export function dotImageName(colours: readonly string[]): string {
   return `dot-${colours.join('-')}`
 }
 
 /**
  * One point per stop, in the colour of the first route (by id) that serves it. A stop shared by
- * several routes is drawn once. Each stop carries a `label` (its name, only on the first stop
+ * several routes is drawn once, its dot in the colour of the line drawn on top. Each stop carries a `label` (its name, only on the first stop
  * with that name, so a station is named once) and `primary` (true only on that same first stop,
  * for the zoomed-out view, where one dot per station is enough).
  */
@@ -116,15 +116,17 @@ export function stopsToGeoJSON(routes: readonly RouteSource[]): PointCollection 
   const seenKeys = new Set<string>()
   const seenNames = new Set<string>()
   const linesAt = new Map<string, Set<string>>()
-  const coloursAt = new Map<string, string[]>()
+  // The colours of the lines that serve each stop itself, in the order the lines are drawn: the last one
+  // is on top. Stops of one station on different tracks are different stops, each with its own colour.
+  const coloursAtStop = new Map<string, string[]>()
   for (const route of routes) {
     const { colour } = resolveColour(route.tags.colour)
     for (const stop of route.stops ?? []) {
       const identity = stop.name ? stationName(stop.name) : stop.key
       linesAt.set(identity, (linesAt.get(identity) ?? new Set()).add(lineKey(route)))
-      const colours = coloursAt.get(identity) ?? []
+      const colours = coloursAtStop.get(stop.key) ?? []
       if (!colours.includes(colour)) colours.push(colour)
-      coloursAt.set(identity, colours)
+      coloursAtStop.set(stop.key, colours)
     }
   }
   const features: PointFeature[] = []
@@ -137,6 +139,8 @@ export function stopsToGeoJSON(routes: readonly RouteSource[]): PointCollection 
       const firstWithName = !name || !seenNames.has(name)
       if (name) seenNames.add(name)
       const coordinates: [number, number] = [stop.lon, stop.lat]
+      // The dot is in the colour of the line drawn on top where the lines share the stop.
+      const topColour = (coloursAtStop.get(stop.key) ?? [colour]).at(-1)!
       features.push({
         type: 'Feature',
         geometry: { type: 'Point', coordinates },
@@ -146,8 +150,8 @@ export function stopsToGeoJSON(routes: readonly RouteSource[]): PointCollection 
           primary: String(firstWithName),
           colour,
           lines: [...(linesAt.get(name || stop.key) ?? [])],
-          colours: coloursAt.get(name || stop.key) ?? [colour],
-          image: dotImageName(coloursAt.get(name || stop.key) ?? [colour]),
+          colours: [topColour],
+          image: dotImageName([topColour]),
         },
       })
     }
