@@ -4,7 +4,7 @@ import { groupLines, lineHeader, lineKey, lineVariants, routeCentre } from '@/co
 import { formatHash, parseSelection, type MapPosition, type Selection } from '@/core/map/position'
 import { viewToReturnTo } from '@/core/map/return-view'
 import { MapView, type MapTarget } from '@/ui/map/MapView'
-import { LinePanel } from '@/ui/map/LinePanel'
+import { LineView } from '@/ui/panel/LineView'
 import { EditBar } from '@/ui/edits/EditBar'
 import { useDrafts } from '@/ui/edits/useDrafts'
 import { StationView } from '@/ui/panel/StationView'
@@ -209,10 +209,9 @@ export function StartScreen() {
           />
         }
         line={selectedRoute ? (
-        <LinePanel
+        <LineView
           line={selectedRoute}
           variants={variants}
-          selectedStopKey={null}
           onChooseVariant={(variant) => {
             setSelectedStop(null)
             selectLine(variant.id)
