@@ -1,70 +1,76 @@
 import { describe, expect, it } from 'vitest'
-import { linesToGeoJSON, type RouteSource } from '@/core/data/geojson'
-import { laneOffset, LANE_SPACING, sharedTrackColours, toPixels, type Run } from '@/core/data/parallel'
+import { LANE_SPACING, SAMPLE_STEP, laneOffset, laneProfiles, toPixels, type Run } from '@/core/data/parallel'
 
 const ZOOM = 12
-// One degree of longitude at the equator, in pixels at ZOOM, and a 3-pixel gap in degrees.
+// One pixel at the equator, in degrees, at ZOOM.
 const PIXEL = 360 / (512 * 2 ** ZOOM)
+const HALF = LANE_SPACING / 2
 
-function run(line: string, colour: string, coordinates: [number, number][]): Run {
-  return { line, colour, coordinates }
+function run(line: string, coordinates: [number, number][]): Run {
+  return { line, colour: '#000000', coordinates }
 }
 
-describe('sharedTrackColours', () => {
-  it('merges runs of two lines that lie on the same track, each getting both colours', () => {
-    const result = sharedTrackColours(
-      [run('a', '#f00', [[0, 0], [1, 0]]), run('b', '#0f0', [[0, 0], [1, 0]])],
-      ZOOM,
-    )
-    expect(result).toEqual([['#f00', '#0f0'], ['#f00', '#0f0']])
+describe('laneProfiles', () => {
+  it('puts two lines on one track in two lanes, in the order of their names', () => {
+    const [a, b] = laneProfiles([run('a', [[0, 0], [1, 0]]), run('b', [[0, 0], [1, 0]])], ZOOM)
+    expect(new Set(a)).toEqual(new Set([-HALF]))
+    expect(new Set(b)).toEqual(new Set([HALF]))
   })
 
   it('keeps a run alone when another line is far away or crosses it', () => {
-    const far = sharedTrackColours([run('a', '#f00', [[0, 0], [1, 0]]), run('b', '#0f0', [[0, 10 * PIXEL * 100], [1, 10 * PIXEL * 100]])], ZOOM)
-    expect(far).toEqual([['#f00'], ['#0f0']])
-    const crossing = sharedTrackColours([run('a', '#f00', [[0, 0], [1, 0]]), run('b', '#0f0', [[0.5, -1], [0.5, 1]])], ZOOM)
-    expect(crossing).toEqual([['#f00'], ['#0f0']])
+    const far = laneProfiles([run('a', [[0, 0], [1, 0]]), run('b', [[0, 100 * PIXEL], [1, 100 * PIXEL]])], ZOOM)
+    expect(far.flat().every((offset) => offset === 0)).toBe(true)
+    const [crossed] = laneProfiles([run('a', [[0, 0], [1, 0]]), run('b', [[0.5, -1], [0.5, 1]])], ZOOM)
+    // Only the few samples at the crossing could be near the other line, and it points another way.
+    expect(crossed.every((offset) => offset === 0)).toBe(true)
   })
 
-  it('never merges runs of the same line, and counts a colour once', () => {
-    const result = sharedTrackColours([run('a', '#f00', [[0, 0], [1, 0]]), run('a', '#f00', [[0, 0], [1, 0]]), run('b', '#f00', [[0, 0], [1, 0]])], ZOOM)
-    expect(result).toEqual([['#f00'], ['#f00'], ['#f00']])
+  it('never merges runs of the same line', () => {
+    const profiles = laneProfiles([run('a', [[0, 0], [1, 0]]), run('a', [[0, 0], [1, 0]])], ZOOM)
+    expect(profiles.flat().every((offset) => offset === 0)).toBe(true)
   })
 
-  it('ignores zero-length segments', () => {
-    expect(sharedTrackColours([run('a', '#f00', [[0, 0], [0, 0]])], ZOOM)).toEqual([['#f00']])
+  it('shares lanes only along the part where runs lie together', () => {
+    const [long, short] = laneProfiles([run('a', [[0, 0], [2, 0]]), run('b', [[1, 0], [2, 0]])], ZOOM)
+    expect(long[0]).toBe(0)
+    expect(long[long.length - 1]).toBe(-HALF)
+    expect(short.every((offset) => offset === HALF)).toBe(true)
+    // The sample spacing is about SAMPLE_STEP pixels.
+    const total = toPixels([2, 0], ZOOM)[0] - toPixels([0, 0], ZOOM)[0]
+    expect(long.length).toBe(Math.ceil(total / SAMPLE_STEP) + 1)
   })
 
+  it('joins a chain of tracks a few pixels apart, each a lane, when only the neighbours are close', () => {
+    const profiles = laneProfiles(
+      [run('a', [[0, 0], [1, 0]]), run('b', [[0, 5 * PIXEL], [1, 5 * PIXEL]]), run('c', [[0, 10 * PIXEL], [1, 10 * PIXEL]])],
+      ZOOM,
+    )
+    expect(profiles.map((profile) => profile[10])).toEqual([-LANE_SPACING, 0, LANE_SPACING])
+  })
+
+  it('takes opposite directions along one track as one track', () => {
+    const [a, b] = laneProfiles([run('a', [[0, 0], [1, 0]]), run('b', [[1, 0], [0, 0]])], ZOOM)
+    expect(a[10]).toBe(-HALF)
+    expect(b[10]).toBe(HALF)
+  })
+
+  it('gives a run with no length two samples and no lane', () => {
+    expect(laneProfiles([run('a', [[0, 0], [0, 0]])], ZOOM)).toEqual([[0, 0]])
+  })
+})
+
+describe('toPixels', () => {
   it('projects latitudes beyond the Mercator limit to the edge of the world', () => {
     const [, y] = toPixels([0, 89], 0)
     expect(Number.isFinite(y)).toBe(true)
   })
 })
 
-describe('linesToGeoJSON lanes', () => {
-  const tags = (ref: string, colour: string) => ({ ref, network: 'N', operator: 'O', colour })
-
-  it('puts two lines on one way in two lanes, LANE_SPACING pixels apart, centred on the track', () => {
-    const red: RouteSource = { id: 1, tags: tags('R', '#ff0000'), lines: [[[0, 0], [1, 0]]], ways: [100] }
-    const green: RouteSource = { id: 2, tags: tags('G', '#00ff00'), lines: [[[0, 0], [1, 0]]], ways: [100] }
-    const [a, b] = linesToGeoJSON([red, green], ZOOM).features.map((feature) => feature.properties)
-    expect(a.offset).toBe(-LANE_SPACING / 2)
-    expect(b.offset).toBe(LANE_SPACING / 2)
-  })
-
-  it('keeps a line alone on its track at offset 0, at any zoom', () => {
-    const red: RouteSource = { id: 1, tags: tags('R', '#ff0000'), lines: [[[0, 0], [1, 0]]], ways: [100] }
-    const green: RouteSource = { id: 2, tags: tags('G', '#00ff00'), lines: [[[0, 0], [1, 0]]], ways: [100] }
-    expect(linesToGeoJSON([red], ZOOM).features[0].properties.offset).toBe(0)
-    expect(linesToGeoJSON([red, green], 14).features.map((feature) => feature.properties.offset)).toEqual([-4, 4])
-  })
-})
-
 describe('laneOffset', () => {
   it('centres the lanes of a track on the track, LANE_SPACING pixels apart', () => {
     expect(laneOffset(0, 1)).toBe(0)
-    expect(laneOffset(0, 2)).toBe(-LANE_SPACING / 2)
-    expect(laneOffset(1, 2)).toBe(LANE_SPACING / 2)
+    expect(laneOffset(0, 2)).toBe(-HALF)
+    expect(laneOffset(1, 2)).toBe(HALF)
     expect(laneOffset(0, 3)).toBe(-LANE_SPACING)
     expect(laneOffset(2, 3)).toBe(LANE_SPACING)
   })
