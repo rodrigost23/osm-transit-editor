@@ -37,6 +37,7 @@ export function Select<T extends string | number>({ options, value, onChange, ar
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const listId = useId()
+  const optionId = (index: number) => `${listId}-option-${index}`
   const selected = options.find((option) => option.id === value)
   const flat = options.length <= 1
   const filterable = options.length > filterAbove
@@ -46,6 +47,9 @@ export function Select<T extends string | number>({ options, value, onChange, ar
     if (!needle) return options
     return options.filter((option) => `${plainText(option.label)} ${plainText(option.description)}`.toLowerCase().includes(needle))
   }, [options, query])
+
+  // Focus stays on the trigger or the filter field; the highlighted option is announced through aria-activedescendant.
+  const activeDescendant = open && active >= 0 && visible[active] ? optionId(active) : undefined
 
   const close = () => {
     setOpen(false)
@@ -85,6 +89,7 @@ export function Select<T extends string | number>({ options, value, onChange, ar
         aria-haspopup={flat ? undefined : 'listbox'}
         aria-expanded={flat ? undefined : open}
         aria-controls={open ? listId : undefined}
+        aria-activedescendant={activeDescendant}
         aria-label={ariaLabel}
         onClick={toggle}
         className={cn(
@@ -109,6 +114,11 @@ export function Select<T extends string | number>({ options, value, onChange, ar
               type="text"
               placeholder="Filter"
               aria-label="Filter options"
+              aria-controls={listId}
+              aria-activedescendant={activeDescendant}
+              role="combobox"
+              aria-expanded
+              aria-autocomplete="list"
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value)
@@ -125,6 +135,7 @@ export function Select<T extends string | number>({ options, value, onChange, ar
                 <div key={String(option.id)}>
                   {heading && <div className="ui-overline px-2 pt-2">{heading}</div>}
                   <div
+                    id={optionId(index)}
                     role="option"
                     aria-selected={isSelected}
                     onClick={() => choose(option)}
