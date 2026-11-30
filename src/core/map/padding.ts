@@ -1,6 +1,6 @@
 // Map padding that keeps a target clear of the floating panel on the left.
 
-/** Width of the widest left panel (400px) plus its 12px inset and a 18px margin. */
+/** Width of the left column (400px) plus its 12px inset and an 18px margin. Keep in sync with PANEL_WIDTH in src/ui/panel/constants.ts. */
 export const PANEL_CLEARANCE = 430
 
 /** Below this width the panel covers the map, so no left padding is applied. */
