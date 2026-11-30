@@ -19,6 +19,9 @@ import { cn } from '@/lib/utils'
 
 type Section = 'stations' | 'tags' | 'issues'
 
+/** Tags that the routes of a line usually share. Edited on the line, they can be applied to every route as well. */
+const SHARED_KEYS = ['colour', 'network', 'operator']
+
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'stations', label: 'Stations' },
   { id: 'tags', label: 'Tags' },
@@ -40,6 +43,7 @@ interface LinePanelProps {
 export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, onChooseStop, onBack, onEdit }: LinePanelProps) {
   const [section, setSection] = useState<Section>('stations')
   const [editingLine, setEditingLine] = useState(false)
+  const [alsoRoutes, setAlsoRoutes] = useState(true)
   const [loggedIn] = useState(() => loadToken(browserStorage('localStorage')) !== null)
   const current = variants.find((variant) => variant.id === line.id) ?? line
   const header = lineHeader(line)
@@ -49,6 +53,23 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
   const entries: TagEntry[] = Object.entries(current.tags).map(([key, value]) => ({ key, value }))
   const issues = checkTags(entries)
   const colourValid = resolveColour(colour).valid
+
+  // A line edit that changes a shared tag is applied to each route too, when the box is ticked.
+  const editLine: LinePanelProps['onEdit'] = (relationId, currentTags, tags, coalesce, name) => {
+    onEdit(relationId, currentTags, tags, coalesce, name)
+    if (!alsoRoutes || master === null || relationId !== master.id) return
+    for (const route of variants) {
+      const next = { ...route.tags }
+      let changed = false
+      for (const key of SHARED_KEYS) {
+        if ((currentTags[key] ?? '') === (tags[key] ?? '')) continue
+        changed = true
+        if (tags[key] === undefined) delete next[key]
+        else next[key] = tags[key]
+      }
+      if (changed) onEdit(route.id, route.tags, next, coalesce, name)
+    }
+  }
 
   return (
     <Panel size="lg" aria-label={displayLineName(header)} className="absolute top-16 right-3 bottom-3 z-10 flex max-w-[calc(100%-24px)] flex-col">
@@ -83,7 +104,11 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
       </div>
       {master && editingLine && (
         <div className="max-h-64 min-h-0 overflow-y-auto border-b border-border-subtle">
-          <TagsForm key={master.id} id={master.id} tags={master.tags} set={MASTER_SET} loggedIn={loggedIn} label=" (master)" onEdit={onEdit} />
+          <label className="flex items-center gap-2 px-4 pt-3 text-[12px] text-ink-muted">
+            <input type="checkbox" checked={alsoRoutes} onChange={(event) => setAlsoRoutes(event.target.checked)} />
+            Also apply to the {variants.length} route{variants.length === 1 ? '' : 's'}
+          </label>
+          <TagsForm key={master.id} id={master.id} tags={master.tags} set={MASTER_SET} loggedIn={loggedIn} label=" (master)" onEdit={editLine} />
         </div>
       )}
 
