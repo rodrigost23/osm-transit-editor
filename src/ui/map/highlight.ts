@@ -57,6 +57,11 @@ export function opacityFor(active: boolean, lit: PaintExpression[]): NumberPaint
   return asPaint(['case', ['any', ...lit], 1, DIMMED_OPACITY])
 }
 
+/** A value scaled by `factor`, such as a dimmed opacity that stays a fraction of the full one. */
+export function scaledPaint(factor: number, value: NumberPaint): NumberPaint {
+  return asPaint(['*', factor, value as unknown])
+}
+
 /** A value that grows by `bump` on the features matching `matches`, and keeps `base` on the rest. */
 export function emphasize(base: NumberPaint, bump: number, matches: PaintExpression | null): NumberPaint {
   if (matches === null) return base
