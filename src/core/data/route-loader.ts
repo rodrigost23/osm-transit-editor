@@ -551,6 +551,17 @@ export class RouteLoader {
   }
 
   /** One route by its relation id, with its route_master, for a line that is named in a link. */
+  /**
+   * Replaces the tags of a saved route after an upload, so the cached copy shows them without a new download.
+   * The saved time is kept, so the copy is refreshed on the usual schedule.
+   */
+  async updateRouteTags(id: number, tags: Record<string, string>): Promise<void> {
+    const key = routeKey(id)
+    const saved = await this.store.get(key).catch(() => undefined)
+    if (!saved || !isRoute(saved.value)) return
+    await this.store.set(key, { value: { ...saved.value, tags }, savedAt: saved.savedAt })
+  }
+
   route(id: number, signal: AbortSignal): Promise<RouteSource> {
     return this.withMaster((routeId, s) => this.fetchRouteOsm(routeId, s))(id, signal)
   }

@@ -9,6 +9,7 @@ import { formatHash, parseSelection, type MapPosition, type Selection } from '@/
 import { viewToReturnTo } from '@/core/map/return-view'
 import { MapView, type MapTarget } from '@/ui/map/MapView'
 import { LinePanel } from '@/ui/map/LinePanel'
+import { RouteTagsPanel } from '@/ui/map/RouteTagsPanel'
 import { displayLineName } from '@/ui/format'
 import { StationPanel } from '@/ui/map/StationPanel'
 import { Panel } from '@/ui/components/Panel'
@@ -52,6 +53,7 @@ export function StartScreen() {
   const lines = groupLines(visible).map((group) => [lineHeader(group[0]), ...group.slice(1)])
   const modes = groupByMode(lines)
   const reloadRef = useRef<() => void>(() => {})
+  const cacheRef = useRef<(id: number, tags: Record<string, string>) => Promise<void>>(() => Promise.resolve())
   const viewRef = useRef<() => MapPosition | null>(() => null)
   // The id of the selected line, mirrored for the map's click handler. The view from when the line was opened.
   const selectedIdRef = useRef<number | null>(null)
@@ -196,12 +198,23 @@ export function StartScreen() {
         setHoveredLine={setHoveredLine}
         setVisible={setVisible}
         reloadRef={reloadRef}
+        cacheRef={cacheRef}
         viewRef={viewRef}
         hiddenModes={hiddenModes}
         setModesOnMap={setModesOnMap}
         setLoading={setLoading}
       />
       <AccountChip />
+      {selectedRoute && (
+        <RouteTagsPanel
+          line={selectedRoute}
+          onSaved={(id, tags) => {
+            setKnown((current) => current.map((route) => (route.id === id ? { ...route, tags } : route)))
+            void cacheRef.current(id, tags)
+          }}
+          onReload={() => reloadRef.current()}
+        />
+      )}
       {selectedRoute ? (
         <LinePanel
           line={selectedRoute}

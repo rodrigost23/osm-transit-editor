@@ -154,6 +154,8 @@ interface MapViewProps {
   setVisible: Dispatch<SetStateAction<RouteSource[]>>
   /** Set by the map to reload the visible area. The panel calls it from its own button. */
   reloadRef: { current: () => void }
+  /** Replaces the cached tags of a route after an upload. */
+  cacheRef: { current: (id: number, tags: Record<string, string>) => Promise<void> }
   /** Set by the map to read its current view, the one to return to when a line is closed. */
   viewRef: { current: () => MapPosition | null }
   /** The transport modes (route tag values) the user has switched off. */
@@ -173,6 +175,7 @@ export function MapView({
   setHoveredLine,
   setVisible,
   reloadRef,
+  cacheRef,
   viewRef,
   hiddenModes,
   setModesOnMap,
@@ -343,6 +346,7 @@ export function MapView({
     }
     retry.current = () => void loadLines()
     reloadRef.current = () => void loadLines(true)
+    cacheRef.current = (id, tags) => loader.updateRouteTags(id, tags)
     viewRef.current = () => {
       const centre = map.getCenter()
       return { lat: centre.lat, lon: centre.lng, zoom: map.getZoom() }
@@ -633,7 +637,7 @@ export function MapView({
       marker?.remove()
       map.remove()
     }
-  }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef, viewRef, setModesOnMap, setLoading])
+  }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef, cacheRef, viewRef, setModesOnMap, setLoading])
 
   // A place or line chosen in the search moves the map there. The map then loads the lines of the new view.
   useEffect(() => {
