@@ -55,6 +55,11 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
   const entries: TagEntry[] = Object.entries(current.tags).map(([key, value]) => ({ key, value }))
   const issues = checkTags(entries)
   const colourValid = resolveColour(colour).valid
+  // Network and operator values the line's routes already use, offered as suggestions.
+  const suggestions = {
+    network: [...new Set(variants.map((route) => route.tags.network).filter((value): value is string => Boolean(value)))],
+    operator: [...new Set(variants.map((route) => route.tags.operator).filter((value): value is string => Boolean(value)))],
+  }
 
   // A line edit that changes a shared tag is applied to each route too, when the box is ticked.
   const editLine: LinePanelProps['onEdit'] = (relationId, currentTags, tags, coalesce, name) => {
@@ -110,7 +115,7 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
             <input type="checkbox" checked={alsoRoutes} onChange={(event) => setAlsoRoutes(event.target.checked)} />
             Also apply to the {variants.length} route{variants.length === 1 ? '' : 's'}
           </label>
-          <TagsForm key={master.id} id={master.id} tags={master.tags} base={baseOf(master.id)} set={MASTER_SET} loggedIn={loggedIn} label=" (master)" onEdit={editLine} />
+          <TagsForm key={master.id} id={master.id} tags={master.tags} base={baseOf(master.id)} set={MASTER_SET} loggedIn={loggedIn} label=" (master)" suggestions={suggestions} onEdit={editLine} />
         </div>
       )}
 
@@ -208,7 +213,7 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
 
       {section === 'tags' && (
         <div className="flex min-h-0 flex-1 flex-col">
-          <TagsForm key={current.id} id={current.id} tags={current.tags} base={baseOf(current.id)} set={ROUTE_SET} loggedIn={loggedIn} label="" onEdit={onEdit} />
+          <TagsForm key={current.id} id={current.id} tags={current.tags} base={baseOf(current.id)} set={ROUTE_SET} loggedIn={loggedIn} label="" suggestions={suggestions} onEdit={onEdit} />
         </div>
       )}
 

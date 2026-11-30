@@ -21,6 +21,21 @@ function extraRows(extra: TagEntry[]): Row[] {
 const inputClass =
   'ui-code h-8 min-w-0 w-full rounded-md border border-border bg-surface px-2 focus-visible:outline-none focus-visible:shadow-focus'
 
+/** A colour input beside the colour text: picking a colour writes its hex value. */
+function ColourPicker({ value, onPick }: { value: string; onPick: (hex: string) => void }) {
+  const { colour, valid } = resolveColour(value)
+  return (
+    <input
+      type="color"
+      aria-label="Pick colour"
+      title="Pick colour"
+      value={valid ? colour : '#8a8a8a'}
+      onChange={(event) => onPick(event.target.value)}
+      className="h-8 w-8 flex-none cursor-pointer rounded border border-border bg-surface p-0.5"
+    />
+  )
+}
+
 /** A small square showing the colour a tag holds, so it can be checked without reading the code. */
 export function ColourSwatch({ value }: { value: string }) {
   const { colour, valid } = resolveColour(value)
@@ -37,6 +52,8 @@ export function ColourSwatch({ value }: { value: string }) {
 }
 
 export interface TagsFormProps {
+  /** Values already used on the line, offered as suggestions for a text field, by tag key. */
+  suggestions?: Record<string, string[]>
   /** The tags on the server when this relation was first edited. Fields that differ are marked as changed. */
   base?: Record<string, string>
   id: number
@@ -52,7 +69,7 @@ export interface TagsFormProps {
 /** The tags in a fixed order, so equal tags compare equal as text. */
 const canon = (tags: Record<string, string>) => JSON.stringify(Object.entries(tags).sort(([a], [b]) => a.localeCompare(b)))
 
-export function TagsForm({ id, tags: current, base, set, loggedIn, label, onEdit }: TagsFormProps) {
+export function TagsForm({ id, tags: current, base, set, loggedIn, label, onEdit, suggestions = {} }: TagsFormProps) {
   const [fields, setFields] = useState(() => splitTags(current, set).fields)
   const [rows, setRows] = useState<Row[]>(() => extraRows(splitTags(current, set).extra))
   const [syncedId, setSyncedId] = useState(id)
@@ -109,14 +126,22 @@ export function TagsForm({ id, tags: current, base, set, loggedIn, label, onEdit
           </select>
         ) : (
           <div className="flex items-center gap-1.5">
-            {field.kind === 'colour' && <ColourSwatch value={value} />}
+            {field.kind === 'colour' && <ColourPicker value={value} onPick={(hex) => setField(field.key, hex)} />}
             <input
               id={id}
               value={value}
               placeholder={field.placeholder}
+              list={suggestions[field.key] ? `${id}-options` : undefined}
               onChange={(event) => setField(field.key, event.target.value)}
               className={cn(inputClass, changed && 'border-dashed border-warning bg-warning-tint')}
             />
+            {suggestions[field.key] && (
+              <datalist id={`${id}-options`}>
+                {suggestions[field.key].map((option) => (
+                  <option key={option} value={option} />
+                ))}
+              </datalist>
+            )}
           </div>
         )}
         {changed && (
