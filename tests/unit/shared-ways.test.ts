@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sharedWaysToGeoJSON, type RouteSource } from '@/core/data/geojson'
+import { sharedWaysToGeoJSON, unsharedRoutes, type RouteSource } from '@/core/data/geojson'
 
 function route(id: number, colour: string, ways: number[]): RouteSource {
   return {
@@ -23,5 +23,13 @@ describe('sharedWaysToGeoJSON', () => {
 
   it('leaves out ways used by one line, and by routes of the same colour', () => {
     expect(sharedWaysToGeoJSON([route(1, '#ff0000', [7, 8]), route(2, '#ff0000', [7])]).features).toEqual([])
+  })
+})
+
+describe('unsharedRoutes', () => {
+  it('keeps only the lines whose way no other line uses', () => {
+    const [kept] = unsharedRoutes([route(1, '#ff0000', [7, 8]), route(2, '#00ff00', [7])])
+    expect(kept.lines).toHaveLength(1)
+    expect(kept.ways).toEqual([7, 8])
   })
 })

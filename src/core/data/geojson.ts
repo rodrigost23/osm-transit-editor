@@ -830,3 +830,18 @@ export function stationDetails(variants: readonly RouteSource[], route: RouteSou
   }
   return { otherStops, platforms: platformsOfStop(route, stop), otherPlatforms }
 }
+
+/**
+ * The routes with only the lines that no other line uses: the parts that get a casing. A way shared by
+ * several lines carries no casing, so no light outline shows around a stripe.
+ */
+export function unsharedRoutes(routes: readonly RouteSource[]): RouteSource[] {
+  const counts = sharedWayCounts(routes)
+  return routes.map((route) => ({
+    ...route,
+    lines: route.lines.filter((_, at) => {
+      const way = route.ways?.[at]
+      return way === undefined || (counts.get(way) ?? 0) < 2
+    }),
+  }))
+}

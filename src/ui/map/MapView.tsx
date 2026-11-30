@@ -9,6 +9,8 @@ import {
   RouteChangeTracker,
   sharedStationsToGeoJSON,
   sharedWaysToGeoJSON,
+  routesToGeoJSON,
+  unsharedRoutes,
   stopsToGeoJSON,
   type PointCollection,
   type RouteCollection,
@@ -60,6 +62,8 @@ export interface MapTarget {
 
 const SOURCE_ID = 'transit-routes'
 const CASING_LAYER_ID = 'routes-casing'
+// The casings: only the parts of a line that no other line shares, so shared ways carry no outline.
+const CASING_SOURCE_ID = 'transit-routes-casing'
 const OVERVIEW_CASING_LAYER_ID = 'transit-overview-casing'
 const LAYER_ID = 'transit-routes-line'
 // Copies of the lit lines, drawn over the dimmed ones, so a hovered or selected line is on top of them.
@@ -292,6 +296,7 @@ export function MapView({
       const routes = all.filter(shownMode)
       setModesOnMap([...new Set([...seen.values()].map((route) => route.tags.route ?? ''))].filter(Boolean))
       source.setData(withCasing(next))
+      map.getSource<maplibregl.GeoJSONSource>(CASING_SOURCE_ID)?.setData(withCasing(routesToGeoJSON(unsharedRoutes(routes))))
       overview?.setData(withCasing(linesToGeoJSON(routes, map.getZoom())))
       shownRoutes = routes
       stops?.setData(stopsWithImages(map, stopsToGeoJSON(routes, map.getZoom())))
@@ -507,6 +512,7 @@ export function MapView({
     })
     map.on('load', () => {
       map.addSource(SOURCE_ID, { type: 'geojson', data: emptyRoutes })
+      map.addSource(CASING_SOURCE_ID, { type: 'geojson', data: emptyRoutes })
       map.addSource(OVERVIEW_SOURCE_ID, { type: 'geojson', data: emptyRoutes })
       // Zoomed out, the casing is drawn under the thin overview lines too, so pale ones stay visible.
       map.addLayer({
@@ -537,7 +543,7 @@ export function MapView({
       map.addLayer({
         id: CASING_LAYER_ID,
         type: 'line',
-        source: SOURCE_ID,
+        source: CASING_SOURCE_ID,
         minzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         filter: ['get', 'hasCasing'],
@@ -564,7 +570,7 @@ export function MapView({
       const noneLit: maplibregl.FilterSpecification = ['==', 1, 0]
       map.addLayer({ id: LIT_OVERVIEW_CASING_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 4 } })
       map.addLayer({ id: LIT_OVERVIEW_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': 3 } })
-      map.addLayer({ id: LIT_CASING_LAYER_ID, type: 'line', source: SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 6 } })
+      map.addLayer({ id: LIT_CASING_LAYER_ID, type: 'line', source: CASING_SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 6 } })
       map.addLayer({ id: LIT_LAYER_ID, type: 'line', source: SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': 4 } })
       // Platforms run beside the track from STOP_MIN_ZOOM on, under the stations.
       map.addLayer({
