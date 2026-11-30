@@ -14,7 +14,8 @@ import { NetworkLogo } from '@/ui/components/NetworkLogo'
 import { ModeIcon } from '@/ui/components/ModeIcon'
 import { PanelShell } from './PanelShell'
 import { PanelHeader } from './PanelHeader'
-import { Tabs } from '@/ui/components/Tabs'
+import { Tabs, TabsList, TabsTrigger } from '@/ui/components/ui/tabs'
+import { Badge } from '@/ui/components/ui/badge'
 import { TagsForm, type TagsFormProps } from './TagsForm'
 import { osmLink } from './osm-link'
 import { LineSummary } from './line/LineSummary'
@@ -132,16 +133,17 @@ export function LineView({ line, variants, onChooseVariant, onChooseStop, onBack
         />
       )}
       <RouteSelect variants={variants} currentId={current.id} onChoose={onChooseVariant} />
-      <Tabs<Section>
-        ariaLabel="Route sections"
-        value={section}
-        onChange={setSection}
-        options={[
-          { id: 'stations', label: 'Stations', badge: stops.length },
-          { id: 'tags', label: 'Tags' },
-          { id: 'issues', label: 'Issues', badge: issueCount, tone: issueCount > 0 ? 'warning' : 'neutral' },
-        ]}
-      />
+      <Tabs value={section} onValueChange={(value) => setSection(value as Section)}>
+        <TabsList aria-label="Route sections">
+          <TabsTrigger value="stations">
+            Stations <Badge>{stops.length}</Badge>
+          </TabsTrigger>
+          <TabsTrigger value="tags">Tags</TabsTrigger>
+          <TabsTrigger value="issues">
+            Issues {issueCount > 0 && <Badge variant="warning">{issueCount}</Badge>}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {section === 'stations' && <StationsSection stops={stops} variants={variants} current={current} onChooseStop={onChooseStop} />}
       {section === 'tags' && (
