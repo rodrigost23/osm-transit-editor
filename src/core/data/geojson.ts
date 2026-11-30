@@ -30,7 +30,7 @@ export interface RouteMaster {
   tags: Record<string, string>
 }
 
-/** A subway route, with its full line geometry as [lon, lat] pairs. */
+/** A rail route, with its full line geometry as [lon, lat] pairs. */
 export interface RouteSource {
   id: number
   tags: Record<string, string>
@@ -235,7 +235,11 @@ const MODE_LABELS: Record<string, string> = {
 
 /** A short name for the mode of a route, from its route tag. Unknown modes show the tag itself. */
 export function modeLabel(route: RouteSource): string {
-  const mode = route.tags.route ?? ''
+  return modeName(route.tags.route ?? '')
+}
+
+/** A short name for a value of the route tag. Unknown values show the value itself. */
+export function modeName(mode: string): string {
   return MODE_LABELS[mode] ?? mode
 }
 

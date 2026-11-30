@@ -27,9 +27,9 @@ function network(answers: Record<string, number | 'network'>) {
     const key = Object.keys(answers).find((prefix) => url.startsWith(prefix))
     const answer = key === undefined ? 200 : answers[key]
     if (answer === 'network') throw new TypeError('Failed to fetch')
-    // The map call and the subway-relation query get the map answer; anything else gets the full answer.
+    // The map call and the rail-relation query get the map answer; anything else gets the full answer.
     const query = new URL(url).searchParams.get('data') ?? ''
-    const isMap = url.includes('/map.json') || query.includes('route"="subway')
+    const isMap = url.includes('/map.json') || query.includes('route"~')
     return new Response(answer === 200 ? (isMap ? MAP_JSON : FULL_JSON) : 'nope', { status: answer })
   }
   return { fetchFn, calls }
@@ -51,9 +51,9 @@ function loader(fetchFn: (url: string) => Promise<Response>, overpassUrls: strin
 }
 
 describe('Overpass queries', () => {
-  it('asks for subway relations in the box, as south, west, north, east', () => {
+  it('asks for rail relations in the box, as south, west, north, east', () => {
     expect(overpassMapQuery(BOX)).toBe(
-      '[out:json][timeout:25];relation["route"="subway"](-22.93,-43.19,-22.88,-43.15);out body;',
+      '[out:json][timeout:25];relation["route"~"^(subway|light_rail|tram|train|monorail)$"](-22.93,-43.19,-22.88,-43.15);out body;',
     )
   })
 

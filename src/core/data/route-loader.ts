@@ -1,3 +1,4 @@
+import { isRailMode, RAIL_MODE_FILTER } from './modes'
 import { type Platform, type RouteMaster, type RouteSource, type Stop } from './geojson'
 import { parseOsmJson, type OsmData, type OsmWay } from './osm-json'
 import { areaOf, cellOf, intersects, segmentIndex, tilesIn, type Cell, type Segment } from './coverage'
@@ -141,10 +142,10 @@ export function describeError(error: unknown): string {
   return String(error)
 }
 
-/** Subway relation ids in a map response. */
-export function subwayRouteIds(data: OsmData): number[] {
+/** Rail relation ids (subway, light rail, tram, train and monorail) in a map response. */
+export function railRouteIds(data: OsmData): number[] {
   return [...data.relations]
-    .filter(([, relation]) => relation.tags.route === 'subway')
+    .filter(([, relation]) => isRailMode(relation.tags.route))
     .map(([id]) => id)
 }
 
@@ -255,17 +256,17 @@ export function relationFullUrl(apiUrl: string, id: number): string {
   return `${apiUrl}/api/0.6/relation/${id}/full.json`
 }
 
-/** Overpass query for the subway relations in a box. Same answer as the map call, in Overpass JSON. */
+/** Overpass query for the rail relations in a box. Same answer as the map call, in Overpass JSON. */
 export function overpassMapQuery(box: BoundingBox): string {
   // Overpass takes the bounds as south, west, north, east.
   const bbox = [box.south, box.west, box.north, box.east].join(',')
-  return `[out:json][timeout:25];relation["route"="subway"](${bbox});out body;`
+  return `[out:json][timeout:25];relation${RAIL_MODE_FILTER}(${bbox});out body;`
 }
 
-/** Overpass query for the IDs of the subway relations in a box. The details come from the OSM API. */
+/** Overpass query for the IDs of the rail relations in a box. The details come from the OSM API. */
 export function overpassRouteIdsQuery(box: BoundingBox): string {
   const bbox = [box.south, box.west, box.north, box.east].join(',')
-  return `[out:json][timeout:25];relation["route"="subway"](${bbox});out ids;`
+  return `[out:json][timeout:25];relation${RAIL_MODE_FILTER}(${bbox});out ids;`
 }
 
 /** Overpass query for one route relation with its ways and nodes. Same answer as the full call. */
@@ -323,7 +324,7 @@ function byDistance(centre: { lat: number; lon: number }) {
 }
 
 /**
- * Loads subway routes for the visible area, and keeps what it fetched.
+ * Loads rail routes for the visible area, and keeps what it fetched.
  *
  * What is kept: each route once, with the box it covers; and, per tile, which
  * requests covered it and which route IDs they found. A view asks only for the tiles
@@ -535,7 +536,7 @@ export class RouteLoader {
   /** Route IDs in a box. A box the API refuses as too large is split into quarters and asked for in parts. */
   private async fetchBox(box: BoundingBox, signal: AbortSignal, depth: number): Promise<number[]> {
     try {
-      return subwayRouteIds(parseOsmJson(await this.requestOrMirror(mapUrl(this.apiUrl, box), overpassMapQuery(box), signal)))
+      return railRouteIds(parseOsmJson(await this.requestOrMirror(mapUrl(this.apiUrl, box), overpassMapQuery(box), signal)))
     } catch (error) {
       // 400 from the map call means the box holds too much data. Split it and ask for the parts.
       if (error instanceof OsmHttpError && error.status === 400 && depth < MAX_SPLIT_DEPTH) {
@@ -1043,7 +1044,7 @@ function throwIfCancelled(signal: AbortSignal): void {
   if (signal.aborted) throw cancelled()
 }
 
-/** The relation IDs in an Overpass `out ids` answer. The query already keeps only subway routes. */
+/** The relation IDs in an Overpass `out ids` answer. The query already keeps only rail routes. */
 function routeIdsFrom(text: string): number[] {
   const data = JSON.parse(text) as { elements?: { type?: string; id?: number }[] }
   return (data.elements ?? []).filter((element) => element.type === 'relation' && typeof element.id === 'number').map((element) => element.id as number)

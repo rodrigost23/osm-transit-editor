@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { describeError, relationRoute, RouteLoader, subwayRouteIds } from '@/core/data/route-loader'
+import { describeError, relationRoute, RouteLoader, railRouteIds } from '@/core/data/route-loader'
 import { parseOsmJson } from '@/core/data/osm-json'
 import { LayeredStore, MemoryStore, type Store } from '@/core/data/store'
 import { tileBox } from '@/core/data/tiles'
@@ -81,7 +81,7 @@ const signal = () => new AbortController().signal
 
 describe('route helpers', () => {
   it('finds the subway relations in a map response', () => {
-    expect(subwayRouteIds(parseOsmJson(MAP_JSON))).toEqual([7])
+    expect(railRouteIds(parseOsmJson(MAP_JSON))).toEqual([7])
   })
 
   it('keeps the whole route, including ways outside the requested tile', () => {

@@ -15,8 +15,10 @@ import {
   type RouteSource,
 } from '@/core/data/geojson'
 import { IndexedDbStore } from '@/core/data/idb-store'
+import { ModeIcon } from '@/ui/components/ModeIcon'
 import { lineKey, routesInView } from '@/core/data/lines'
 import { describeError, RouteLoader } from '@/core/data/route-loader'
+import { modeName } from '@/core/data/geojson'
 import { LayeredStore, MemoryStore } from '@/core/data/store'
 import { formatHash, parseHash, parseSelection, type MapPosition } from '@/core/map/position'
 import { cameraPadding, NO_PADDING } from '@/core/map/padding'
@@ -165,6 +167,14 @@ interface MapViewProps {
   viewRef: { current: () => MapPosition | null }
 }
 
+/** The set with a mode added when it is not there, and removed when it is. */
+function toggled(modes: ReadonlySet<string>, mode: string): ReadonlySet<string> {
+  const next = new Set(modes)
+  if (next.has(mode)) next.delete(mode)
+  else next.add(mode)
+  return next
+}
+
 export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredKey, setHoveredLine, setVisible, reloadRef, viewRef }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
@@ -181,12 +191,22 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
   const [loadError, setLoadError] = useState<string | null>(null)
   // What went wrong with the last locate request, or null.
   const [locateError, setLocateError] = useState<string | null>(null)
+  // The transport modes (route tag values) the user has switched off, and the modes on the map to offer as chips.
+  const [hiddenModes, setHiddenModes] = useState<ReadonlySet<string>>(new Set())
+  const [modesOnMap, setModesOnMap] = useState<string[]>([])
+  const hiddenModesRef = useRef<ReadonlySet<string>>(hiddenModes)
+  const redraw = useRef<() => void>(() => {})
 
   useEffect(() => {
     selectedKeyRef.current = selectedKey
     hoveredKeyRef.current = hoveredKey
     applyHighlight.current()
   }, [selectedKey, hoveredKey])
+
+  useEffect(() => {
+    hiddenModesRef.current = hiddenModes
+    redraw.current()
+  }, [hiddenModes])
 
   useEffect(() => {
     if (!container.current) return
@@ -205,11 +225,13 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
     const seen = new Map<number, RouteSource>()
     // The routes last drawn, so the stations can move with their lanes when the zoom changes.
     let shownRoutes: RouteSource[] = []
+    // The routes whose mode is not switched off. Only these are drawn and listed.
+    const shownMode = (route: RouteSource) => !hiddenModesRef.current.has(route.tags.route ?? '')
     // The routes on screen, from the routes loaded so far.
     const publishVisible = () => {
       const bounds = map.getBounds()
       setVisible(
-        routesInView([...seen.values()], { south: bounds.getSouth(), west: bounds.getWest(), north: bounds.getNorth(), east: bounds.getEast() }),
+        routesInView([...seen.values()].filter(shownMode), { south: bounds.getSouth(), west: bounds.getWest(), north: bounds.getNorth(), east: bounds.getEast() }),
       )
     }
     const loader = new RouteLoader(config.osmApiUrl, {
@@ -217,28 +239,34 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
       store: new LayeredStore(new MemoryStore(300), new IndexedDbStore()),
       onCooldown: (until) => setWaitSeconds(Math.ceil((until - Date.now()) / 1000)),
     })
+    const lookups = () => ({
+      source: map.getSource<maplibregl.GeoJSONSource>(SOURCE_ID),
+      badges: map.getSource<maplibregl.GeoJSONSource>(BADGE_SOURCE_ID),
+      stops: map.getSource<maplibregl.GeoJSONSource>(STOP_SOURCE_ID),
+      platforms: map.getSource<maplibregl.GeoJSONSource>(PLATFORM_SOURCE_ID),
+      pills: map.getSource<maplibregl.GeoJSONSource>(PILL_SOURCE_ID),
+      overview: map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID),
+    })
+    // Lines, badges and stations come from the same routes, so they are set together.
+    const show = (all: RouteSource[], next: RouteCollection) => {
+      const { source, badges, stops, platforms, pills, overview } = lookups()
+      if (!source) return
+      const routes = all.filter(shownMode)
+      setModesOnMap([...new Set([...seen.values()].map((route) => route.tags.route ?? ''))].filter(Boolean))
+      source.setData(withCasing(next))
+      overview?.setData(withCasing(linesToGeoJSON(routes, map.getZoom())))
+      badges?.setData(badgesToGeoJSON(routes))
+      shownRoutes = routes
+      stops?.setData(stopsToGeoJSON(routes, map.getZoom()))
+      platforms?.setData(platformsToGeoJSON(routes))
+      const shared = sharedStationsToGeoJSON(routes, map.getZoom())
+      for (const station of shared.features) ensurePillImage(map, station.properties.colourA, station.properties.colourB)
+      pills?.setData(shared)
+      publishVisible()
+    }
+
     let debounce: ReturnType<typeof setTimeout> | undefined
     const loadLines = async (refresh = false) => {
-      const source = map.getSource<maplibregl.GeoJSONSource>(SOURCE_ID)
-      if (!source) return
-      const badges = map.getSource<maplibregl.GeoJSONSource>(BADGE_SOURCE_ID)
-      const stops = map.getSource<maplibregl.GeoJSONSource>(STOP_SOURCE_ID)
-      const platforms = map.getSource<maplibregl.GeoJSONSource>(PLATFORM_SOURCE_ID)
-      const pills = map.getSource<maplibregl.GeoJSONSource>(PILL_SOURCE_ID)
-      const overview = map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID)
-      // Lines, badges and stations come from the same routes, so they are set together.
-      const show = (routes: RouteSource[], next: RouteCollection) => {
-        source.setData(withCasing(next))
-        overview?.setData(withCasing(linesToGeoJSON(routes, map.getZoom())))
-        badges?.setData(badgesToGeoJSON(routes))
-        shownRoutes = routes
-        stops?.setData(stopsToGeoJSON(routes, map.getZoom()))
-        platforms?.setData(platformsToGeoJSON(routes))
-        const shared = sharedStationsToGeoJSON(routes, map.getZoom())
-        for (const station of shared.features) ensurePillImage(map, station.properties.colourA, station.properties.colourB)
-        pills?.setData(shared)
-        publishVisible()
-      }
       controller?.abort()
       // Between overpassLineZoom and minLineZoom, lines come from the Overpass mirrors in one query per view.
       const viaMirrors =
@@ -263,7 +291,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
           if (added) setKnown([...seen.values()])
         }
         const routes = [...seen.values()]
-        const next = drawn.next(routes)
+        const next = drawn.next(routes.filter(shownMode))
         if (next) show(routes, next)
         setZoomedOut(map.getZoom() < config.lineVisibleZoom)
         setLoading(false)
@@ -283,7 +311,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
         const draw = (routes: RouteSource[]) => {
           for (const route of routes) seen.set(route.id, route)
           setKnown([...seen.values()])
-          const next = drawn.next(routes)
+          const next = drawn.next(routes.filter(shownMode))
           if (next) show(routes, next)
         }
         const result = await loader.load(
@@ -295,7 +323,7 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
         // Routes that did load stay drawn even when some requests failed.
         draw(result.routes)
         if (result.failures.length > 0) {
-          console.error('Some subway route requests failed:', result.failures)
+          console.error('Some rail route requests failed:', result.failures)
           const first = result.failures[0]
           setLoadError(
             `${result.failures.length} of the requests for this view failed (${first.reason}, ${first.kind} ${first.url}). Routes that loaded are shown.`,
@@ -307,10 +335,15 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
         setWaitSeconds(null)
       } catch (error) {
         if (current.signal.aborted) return
-        console.error('Could not load subway routes:', error)
+        console.error('Could not load rail routes:', error)
         setLoading(false)
         setLoadError(`Could not load lines: ${describeError(error)}.`)
       }
+    }
+    redraw.current = () => {
+      const routes = [...seen.values()]
+      const next = drawn.next(routes.filter(shownMode))
+      if (next) show(routes, next)
     }
     retry.current = () => void loadLines()
     reloadRef.current = () => void loadLines(true)
@@ -654,6 +687,24 @@ export function MapView({ target, setKnown, setSelectedId, selectedKey, hoveredK
   return (
     <>
       <div ref={container} className="map" style={{ position: 'absolute', inset: 0 }} />
+      {modesOnMap.length > 1 && (
+        <div className="mode-chips" role="group" aria-label="Transport modes">
+          {modesOnMap.map((mode) => {
+            const on = !hiddenModes.has(mode)
+            return (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setHiddenModes((previous) => toggled(previous, mode))}
+              >
+                <ModeIcon mode={mode} />
+                {modeName(mode)}
+              </button>
+            )
+          })}
+        </div>
+      )}
       {zoomedOut && <p className="zoom-hint">Zoom in to see lines.</p>}
       {loading && !zoomedOut && !loadError && <p className="zoom-hint">Loading lines…</p>}
       {waitSeconds !== null && (
