@@ -558,7 +558,7 @@ export function MapView({
         source: SHARED_SOURCE_ID,
         minzoom: config.minLineZoom,
         layout: { 'line-cap': 'butt', 'line-join': 'round' },
-        paint: { 'line-pattern': ['get', 'image'], 'line-width': 6 },
+        paint: { 'line-pattern': ['get', 'image'], 'line-width': 14 },
       })
       // Lit lines on top: the same lines again, filtered to the selected and hovered ones, at full opacity.
       const noneLit: maplibregl.FilterSpecification = ['==', 1, 0]

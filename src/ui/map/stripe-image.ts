@@ -2,7 +2,7 @@ import type * as maplibregl from 'maplibre-gl'
 import { dotImageName } from '@/core/data/geojson'
 
 // The width of one stripe, in image pixels, at the pixel ratio below: 6 CSS pixels, so each colour is a visible band.
-const STRIPE = 12
+const STRIPE = 36
 const PIXEL_RATIO = 2
 
 /** The name of the image of diagonal stripes in the given colours, in order. */
