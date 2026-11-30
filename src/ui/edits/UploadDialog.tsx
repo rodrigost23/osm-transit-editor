@@ -7,7 +7,8 @@ import { changesetLinks, ConflictError, OsmWriteError, uploadRelationEdits, type
 import { mergeFields, resolveTags } from '@/core/osm/merge'
 import { browserStorage } from '@/ui/auth/browser-storage'
 import { Button } from '@/ui/components/ui/button'
-import { Panel } from '@/ui/components/Panel'
+import { Dialog } from '@/ui/components/Dialog'
+import { Input } from '@/ui/components/ui/input'
 
 /** The editor's name and version, sent as created_by. */
 const EDITOR_LABEL = `${config.editorName}/${config.editorVersion}`
@@ -106,10 +107,9 @@ export function UploadDialog({ changes, onClose, onSaved, onReload, onResolve }:
   const show = (value: string | undefined) => (value === undefined ? '(removed)' : value === '' ? '(empty)' : value)
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-3" onKeyDown={(event) => event.key === 'Escape' && !running && onClose()}>
-      <Panel size="md" role="dialog" aria-modal="true" aria-labelledby="upload-title" className="max-h-full">
+    <Dialog labelledBy="upload-title" onEscape={() => !running && onClose()}>
         <header className="border-b border-border-subtle px-4 py-3">
-          <h3 id="upload-title" className="text-[15px] leading-6 font-semibold">
+          <h3 id="upload-title" className="text-[16px] leading-6 font-semibold">
             {result ? '✓ Saved to OpenStreetMap' : `Review ${countEdits(changes)} change${countEdits(changes) === 1 ? '' : 's'} in ${changes.length} relation${changes.length === 1 ? '' : 's'}`}
           </h3>
           <p className="text-[12px] text-ink-subtle">Saved to OpenStreetMap as one changeset.</p>
@@ -146,22 +146,22 @@ export function UploadDialog({ changes, onClose, onSaved, onReload, onResolve }:
               </div>
               <label className="block space-y-1">
                 <span className="font-semibold">Comment (required): what changed and why</span>
-                <input
+                <Input
                   value={comment}
                   maxLength={MAX_TAG_LENGTH}
                   onChange={(event) => setComment(event.target.value)}
                   placeholder="What changed and why"
-                  className="h-9 w-full rounded-md border border-border bg-surface px-2 focus-visible:outline-none focus-visible:shadow-focus"
+                  className="h-9"
                 />
               </label>
               <label className="block space-y-1">
                 <span className="font-semibold">Source (optional)</span>
-                <input
+                <Input
                   value={source}
                   maxLength={MAX_TAG_LENGTH}
                   onChange={(event) => setSource(event.target.value)}
                   placeholder="For example: survey, official website"
-                  className="h-9 w-full rounded-md border border-border bg-surface px-2 focus-visible:outline-none focus-visible:shadow-focus"
+                  className="h-9"
                 />
               </label>
               <p className="text-ink-subtle">
@@ -253,7 +253,6 @@ export function UploadDialog({ changes, onClose, onSaved, onReload, onResolve }:
             </>
           )}
         </footer>
-      </Panel>
-    </div>
+    </Dialog>
   )
 }
