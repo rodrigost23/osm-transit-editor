@@ -17,8 +17,6 @@ import { LinesView } from '@/ui/panel/LinesView'
 import { usePlaceSearch } from '@/ui/panel/usePlaceSearch'
 import { useSelection } from './useSelection'
 
-// A floating panel over the full-screen map. Place search goes to Nominatim on Enter and lists the matches.
-// The list shows the lines on screen, from the routes already loaded, so it needs no request.
 /** The set with a mode added when it is not there, and removed when it is. */
 function toggled(modes: ReadonlySet<string>, mode: string): ReadonlySet<string> {
   const next = new Set(modes)
@@ -92,7 +90,7 @@ export function StartScreen() {
     pendingCount: drafts.pending.length,
   })
 
-  // From the Changes panel: opens the line of a pending edit and moves the map to it.
+  // From the Changes view: opens the line of a pending edit and moves the map to it.
   const goToRelation = (relationId: number) => {
     const route = known.find((candidate) => candidate.id === relationId)
     if (route) {
