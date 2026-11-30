@@ -565,6 +565,10 @@ export interface SharedStationProperties {
   /** The colours of the first two lines that serve the station, in line order. */
   colourA: string
   colourB: string
+  /** The colours of every line that serves the station, in line order: the stripes of its shape. */
+  colours: string[]
+  /** The name of the station's shape image, from its colours. */
+  image: string
   /** The line keys of every line serving the station, as in stopsToGeoJSON. */
   lines: string[]
   /** Screen angle, in degrees, of the line across the track: the long side of the station's shape. */
@@ -607,6 +611,7 @@ export function sharedStationsToGeoJSON(routes: readonly RouteSource[], zoom = 1
   for (const station of stations.values()) {
     if (station.lines.size < 2) continue
     const [first, second] = [...station.lines.values()]
+    const colours = [...station.lines.values()].map((line) => line.colour)
     // Each end of the shape sits on the drawn line of its colour, so the axis runs from one line to the other.
     const a = nearestDrawnPoint(first.drawn, [station.lon, station.lat])
     const b = nearestDrawnPoint(second.drawn, [station.lon, station.lat])
@@ -625,7 +630,14 @@ export function sharedStationsToGeoJSON(routes: readonly RouteSource[], zoom = 1
     features.push({
       type: 'Feature' as const,
       geometry: { type: 'Point' as const, coordinates: [midLon, midLat] as [number, number] },
-      properties: { colourA: first.colour, colourB: second.colour, angle, lines: [...station.lines.keys()].map((line) => lineKey(mains[line].route)) },
+      properties: {
+        colourA: first.colour,
+        colourB: second.colour,
+        colours,
+        image: `station-pill-${colours.join('-')}`,
+        angle,
+        lines: [...station.lines.keys()].map((line) => lineKey(mains[line].route)),
+      },
     })
   }
   return { type: 'FeatureCollection', features }

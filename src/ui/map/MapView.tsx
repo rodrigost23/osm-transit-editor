@@ -281,7 +281,7 @@ export function MapView({
       stops?.setData(stopsToGeoJSON(routes, map.getZoom()))
       platforms?.setData(platformsToGeoJSON(routes))
       const shared = sharedStationsToGeoJSON(routes, map.getZoom())
-      for (const station of shared.features) ensurePillImage(map, station.properties.colourA, station.properties.colourB)
+      for (const station of shared.features) ensurePillImage(map, station.properties.colours)
       pills?.setData(shared)
       publishVisible()
     }
@@ -475,7 +475,7 @@ export function MapView({
       map.getSource<maplibregl.GeoJSONSource>(PLATFORM_SOURCE_ID)?.setData(platformsToGeoJSON(shownRoutes))
       if (shownRoutes.length > 0) map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID)?.setData(withCasing(linesToGeoJSON(shownRoutes, map.getZoom())))
       const shared = sharedStationsToGeoJSON(shownRoutes, map.getZoom())
-      for (const station of shared.features) ensurePillImage(map, station.properties.colourA, station.properties.colourB)
+      for (const station of shared.features) ensurePillImage(map, station.properties.colours)
       map.getSource<maplibregl.GeoJSONSource>(PILL_SOURCE_ID)?.setData(shared)
     })
     map.on('load', () => {
@@ -555,7 +555,7 @@ export function MapView({
         minzoom: config.lineVisibleZoom,
         maxzoom: STOP_MIN_ZOOM,
         layout: {
-          'icon-image': ['concat', 'station-pill-', ['get', 'colourA'], '-', ['get', 'colourB']],
+          'icon-image': ['get', 'image'],
           // The shape lies across the track, at the angle of the track at the station.
           'icon-rotate': ['get', 'angle'],
           'icon-rotation-alignment': 'map',
