@@ -24,7 +24,7 @@ import { LOCATE_TIMEOUT_MS, LOCATE_ZOOM, locateErrorMessage } from '@/core/map/l
 import { baseStyleUrl } from './base-style'
 import type { DraftView } from '@/ui/edits/useDrafts'
 import { ensurePillImage } from './station-pill'
-import { ensureDotImage, ensureStripeImage } from './stripe-image'
+import { SHARED_LINE_WIDTH, ensureDotImage, ensureStripeImage } from './stripe-image'
 import { casingColour, needsCasing } from '@/ui/colour'
 import {
   emphasize,
@@ -558,7 +558,7 @@ export function MapView({
         source: SHARED_SOURCE_ID,
         minzoom: config.minLineZoom,
         layout: { 'line-cap': 'butt', 'line-join': 'round' },
-        paint: { 'line-pattern': ['get', 'image'], 'line-width': 4 },
+        paint: { 'line-pattern': ['get', 'image'], 'line-width': SHARED_LINE_WIDTH },
       })
       // Lit lines on top: the same lines again, filtered to the selected and hovered ones, at full opacity.
       const noneLit: maplibregl.FilterSpecification = ['==', 1, 0]
