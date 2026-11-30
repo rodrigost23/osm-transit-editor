@@ -280,18 +280,41 @@ export function lineColourTag(group: readonly RouteSource[]): string | undefined
 }
 
 /**
- * The lines of the zoomed-out view: the main route of each line, one piece per way. Pieces of different lines
+ * The track pieces of a line drawn in the zoomed-out view. The main route comes first, then the other routes
+ * of the line, so a route that runs a different way (the other direction, or a branch) is drawn too. A way that
+ * several routes share is drawn once. Routes without their ways are only drawn when they are the main route.
+ */
+function overviewPieces(group: readonly RouteSource[]): [number, number][][] {
+  const main = mainRoute(group)
+  if (!main) return []
+  const seen = new Set<number>()
+  const pieces: [number, number][][] = []
+  for (const route of [main, ...group.filter((other) => other !== main)]) {
+    if (!route.ways && route !== main) continue
+    route.lines.forEach((line, index) => {
+      if (line.length < 2) return
+      const way = route.ways?.[index]
+      if (way !== undefined) {
+        if (seen.has(way)) return
+        seen.add(way)
+      }
+      pieces.push(line)
+    })
+  }
+  return pieces
+}
+
+/**
+ * The lines of the zoomed-out view: the routes of each line, one piece per way. Pieces of different lines
  * that run along one track, within a few pixels, are put in parallel lanes, side by side, in a fixed order.
  * A line moves between lanes along a short ramp, where its neighbours on the track change.
  */
 export function linesToGeoJSON(routes: readonly RouteSource[], zoom = 12): OverviewCollection {
   const parts: { first: RouteSource; colour: string; valid: boolean; coordinates: [number, number][] }[] = []
   for (const group of groupLines(routes)) {
-    const route = mainRoute(group)
-    if (!route) continue
     const { colour, valid } = resolveColour(lineColourTag(group))
-    for (const line of route.lines) {
-      if (line.length >= 2) parts.push({ first: group[0], colour, valid, coordinates: line })
+    for (const line of overviewPieces(group)) {
+      parts.push({ first: group[0], colour, valid, coordinates: line })
     }
   }
   const runs: Run[] = parts.map((part) => ({ line: lineKey(part.first), colour: part.colour, coordinates: part.coordinates }))
