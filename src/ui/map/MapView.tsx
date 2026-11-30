@@ -156,7 +156,9 @@ interface MapViewProps {
   /** Set by the map to reload the visible area. The panel calls it from its own button. */
   reloadRef: { current: () => void }
   /** Shows the tags of a route on the map and in the lists. With `persist`, they also go to the cached copy (after an upload). */
-  cacheRef: { current: (id: number, tags: Record<string, string>, persist: boolean) => Promise<void> }
+  cacheRef: { current: (id: number, tags: Record<string, string>, persist: boolean, version?: number) => Promise<void> }
+  /** Set by the map: fetches one route from the OSM API again, so its tags are current. Pending edits stay on top. */
+  refreshItemRef: { current: (id: number) => void }
   /** The pending edits: their tags replace the loaded ones, and edits the server outdated are dropped. */
   draftRef: { current: DraftView }
   /** Set by the map to read its current view, the one to return to when a line is closed. */
@@ -179,6 +181,7 @@ export function MapView({
   setVisible,
   reloadRef,
   cacheRef,
+  refreshItemRef,
   draftRef,
   viewRef,
   hiddenModes,
@@ -365,7 +368,20 @@ export function MapView({
     }
     retry.current = () => void loadLines()
     reloadRef.current = () => void loadLines(true)
-    cacheRef.current = (id, tags, persist) => {
+    refreshItemRef.current = (id) => {
+      // Only routes on the map are refreshed. A route_master is not a route, and its tags come with its routes.
+      if (!seen.has(id)) return
+      loader
+        .fresh(id, new AbortController().signal)
+        .then((route) => {
+          if (!seen.has(id)) return
+          seen.set(id, adopt(route))
+          setKnown([...seen.values()])
+          redraw.current()
+        })
+        .catch((error: unknown) => console.error(`Could not refresh line ${id}:`, error))
+    }
+    cacheRef.current = (id, tags, persist, version) => {
       const route = seen.get(id)
       // The relation is a route, or the route_master of some of the routes loaded.
       const ofMaster = [...seen.values()].filter((candidate) => candidate.master?.id === id)
@@ -381,7 +397,7 @@ export function MapView({
         if (next) show(routes, next)
       }
       if (!persist) return Promise.resolve()
-      return Promise.all([route ? loader.updateRouteTags(id, tags) : undefined, ...ofMaster.map((candidate) => loader.updateMasterTags(candidate.id, tags))]).then(() => undefined)
+      return Promise.all([route ? loader.updateRouteTags(id, tags, version) : undefined, ...ofMaster.map((candidate) => loader.updateMasterTags(candidate.id, tags))]).then(() => undefined)
     }
     viewRef.current = () => {
       const centre = map.getCenter()
@@ -673,7 +689,7 @@ export function MapView({
       marker?.remove()
       map.remove()
     }
-  }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef, cacheRef, draftRef, viewRef, setModesOnMap, setLoading])
+  }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef, cacheRef, refreshItemRef, draftRef, viewRef, setModesOnMap, setLoading])
 
   // A place or line chosen in the search moves the map there. The map then loads the lines of the new view.
   useEffect(() => {

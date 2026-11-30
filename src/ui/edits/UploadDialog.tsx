@@ -39,7 +39,7 @@ interface UploadDialogProps {
   changes: PendingChange[]
   onClose: () => void
   /** Called once the changes are saved on OpenStreetMap. */
-  onSaved: (changes: PendingChange[]) => void
+  onSaved: (changes: PendingChange[], result: UploadResult) => void
   onReload: () => void
 }
 
@@ -74,7 +74,7 @@ export function UploadDialog({ changes, onClose, onSaved, onReload }: UploadDial
         host: host(),
       })
       setResult(outcome)
-      onSaved(changes)
+      onSaved(changes, outcome)
     } catch (failure) {
       setConflict(failure instanceof ConflictError)
       setError(failure instanceof OsmWriteError ? failure.message : 'The upload could not reach OpenStreetMap. Your edits are still here; try again.')

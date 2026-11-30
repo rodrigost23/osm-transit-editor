@@ -8,8 +8,8 @@ import type { PendingChange } from '@/core/osm/drafts'
 
 interface EditBarProps {
   drafts: Drafts
-  /** Called after an upload, once the drafts are cleared, so the app can refresh its cached routes. */
-  onUploaded: (changes: PendingChange[]) => void
+  /** Called after an upload, once the drafts are cleared, with the new version of each relation, so the app can refresh its cached routes. */
+  onUploaded: (changes: PendingChange[], versions: Record<number, number>) => void
   onReload: () => void
   /** Opens a pending edit's line on the map. */
   onGoTo: (relationId: number) => void
@@ -95,9 +95,9 @@ export function EditBar({ drafts, onUploaded, onReload, onGoTo, open: listOpen, 
           <UploadDialog
             changes={drafts.pending}
             onClose={() => setUploading(false)}
-            onSaved={(changes) => {
+            onSaved={(changes, result) => {
               drafts.saved(changes.map((change) => change.relationId))
-              onUploaded(changes)
+              onUploaded(changes, result.versions)
             }}
             onReload={() => {
               setUploading(false)

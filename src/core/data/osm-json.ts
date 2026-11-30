@@ -20,6 +20,8 @@ export interface OsmMember {
 export interface OsmRelation {
   tags: Record<string, string>
   members: OsmMember[]
+  /** The version on the server when the answer was made. Missing in answers that do not carry it. */
+  version?: number
 }
 
 export interface OsmData {
@@ -36,6 +38,7 @@ interface JsonElement {
   nodes?: number[]
   tags?: Record<string, string>
   members?: { type: string; ref: number; role?: string }[]
+  version?: number
 }
 
 export function parseOsmJson(text: string): OsmData {
@@ -56,6 +59,7 @@ export function parseOsmJson(text: string): OsmData {
           ref: member.ref,
           role: member.role ?? '',
         })),
+        version: element.version,
       })
     }
   }

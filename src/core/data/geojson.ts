@@ -43,6 +43,8 @@ export interface RouteSource {
   platforms?: Platform[]
   /** The route_master the route is a member of. Null when it has none (an orphan route). Missing when not checked. */
   master?: RouteMaster | null
+  /** The version of the relation on the server. Missing in data saved by older versions. */
+  version?: number
 }
 
 export interface PointFeature {

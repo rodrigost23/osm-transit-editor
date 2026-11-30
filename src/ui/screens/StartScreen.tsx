@@ -54,7 +54,9 @@ export function StartScreen() {
   const lines = groupLines(visible).map((group) => [lineHeader(group[0]), ...group.slice(1)])
   const modes = groupByMode(lines)
   const reloadRef = useRef<() => void>(() => {})
-  const cacheRef = useRef<(id: number, tags: Record<string, string>, persist: boolean) => Promise<void>>(() => Promise.resolve())
+  const cacheRef = useRef<(id: number, tags: Record<string, string>, persist: boolean, version?: number) => Promise<void>>(() => Promise.resolve())
+  // Set by the map: fetches one route from the OSM API again, keeping the pending edits on top.
+  const refreshItemRef = useRef<(id: number) => void>(() => {})
   // Pending tag edits. Each one is drawn on the map and in the lists as soon as it is made.
   const [changesOpen, setChangesOpen] = useState(false)
   const drafts = useDrafts((id, tags) => void cacheRef.current(id, tags, false))
@@ -112,6 +114,10 @@ export function StartScreen() {
 
   // Every change of the selected line goes through here. Closing it (← Lines, or a click on the empty map)
   // returns the map to the view saved when the line was opened.
+  // Opening a line fetches it again, so its tags are current even when the saved copy is old.
+  useEffect(() => {
+    if (selectedId !== null) refreshItemRef.current(selectedId)
+  }, [selectedId])
   const selectLine = useCallback((value: SetStateAction<number | null>) => {
     const next = typeof value === 'function' ? value(selectedIdRef.current) : value
     selectedIdRef.current = next
@@ -233,6 +239,7 @@ export function StartScreen() {
         setVisible={setVisible}
         reloadRef={reloadRef}
         cacheRef={cacheRef}
+        refreshItemRef={refreshItemRef}
         draftRef={draftRef}
         viewRef={viewRef}
         hiddenModes={hiddenModes}
@@ -242,8 +249,11 @@ export function StartScreen() {
       <AccountChip />
       <EditBar
         drafts={drafts}
-        onUploaded={(changes) => {
-          for (const change of changes) void cacheRef.current(change.relationId, change.tags, true)
+        onUploaded={(changes, versions) => {
+          for (const change of changes) {
+            void cacheRef.current(change.relationId, change.tags, true, versions[change.relationId])
+            refreshItemRef.current(change.relationId)
+          }
         }}
         onReload={() => reloadRef.current()}
         onGoTo={goToRelation}

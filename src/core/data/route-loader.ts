@@ -225,7 +225,7 @@ export function relationRoute(data: OsmData, id: number): RouteSource {
       ways.push(member.ref)
     }
   }
-  return { id, tags: relation.tags, lines, ways, stops, platforms }
+  return { id, tags: relation.tags, lines, ways, stops, platforms, version: relation.version }
 }
 
 /** The box that holds every line of a route, or nothing when it has no lines. */
@@ -347,6 +347,8 @@ export class RouteLoader {
   private readonly waiting: (() => void)[] = []
   private readonly refreshing = new Set<string>()
   private readonly inflight = new Map<number, Promise<RouteSource>>()
+  // Tags this editor saved, with the version the server gave them. A copy of the route with an older version is not trusted.
+  private readonly written = new Map<number, { tags: Record<string, string>; version: number }>()
   private pausedUntil = 0
   private index: Index | undefined
   private opened: Promise<Index> | undefined
@@ -549,16 +551,37 @@ export class RouteLoader {
     }
   }
 
-  /** One route by its relation id, with its route_master, for a line that is named in a link. */
   /**
-   * Replaces the tags of a saved route after an upload, so the cached copy shows them without a new download.
-   * The saved time is kept, so the copy is refreshed on the usual schedule.
+   * Records the tags an upload saved and the version the server gave them. The saved copy is updated too, so the
+   * next load shows the new tags. Copies fetched later with an older version (a lagging API answer, or a request
+   * sent before the upload) are then corrected rather than shown. The saved time is kept, so the copy is refreshed on the usual schedule.
    */
-  async updateRouteTags(id: number, tags: Record<string, string>): Promise<void> {
+  async updateRouteTags(id: number, tags: Record<string, string>, version?: number): Promise<void> {
+    if (version !== undefined) this.written.set(id, { tags, version })
     const key = routeKey(id)
     const saved = await this.store.get(key).catch(() => undefined)
     if (!saved || !isRoute(saved.value)) return
-    await this.store.set(key, { value: { ...saved.value, tags }, savedAt: saved.savedAt })
+    const value = version === undefined ? { ...saved.value, tags } : { ...saved.value, tags, version }
+    await this.store.set(key, { value, savedAt: saved.savedAt })
+  }
+
+  /**
+   * Fetches one route from the OSM API, with its route_master, whatever is saved, and saves it. Used when a line is
+   * opened, so its tags are current. The caller keeps its own pending edits on top of the result.
+   */
+  async fresh(id: number, signal: AbortSignal): Promise<RouteSource> {
+    const index = await this.ready()
+    const value = await this.withMaster((routeId, s) => this.fetchRouteOsm(routeId, s))(id, signal)
+    await this.saveRoute(index, id, value, this.now())
+    await this.flush()
+    return value
+  }
+
+  /** The route as the server's copy should be read: a copy older than what this editor last saved gets the saved tags. */
+  private reconcile(route: RouteSource): RouteSource {
+    const saved = this.written.get(route.id)
+    if (!saved || (route.version !== undefined && route.version >= saved.version)) return route
+    return { ...route, tags: saved.tags, version: saved.version }
   }
 
   /** Replaces the tags of a route's route_master in the saved route, after an upload. */
@@ -569,6 +592,7 @@ export class RouteLoader {
     }
   }
 
+  /** One route by its relation id, with its route_master, for a line that is named in a link. */
   route(id: number, signal: AbortSignal): Promise<RouteSource> {
     return this.withMaster((routeId, s) => this.fetchRouteOsm(routeId, s))(id, signal)
   }
@@ -590,7 +614,7 @@ export class RouteLoader {
   /** Fetches a route, then sets its route_master. A failed master lookup leaves the route without one, unchecked. */
   private withMaster(fetchRoute: FetchRoute): FetchRoute {
     return async (id, signal) => {
-      const route = await fetchRoute(id, signal)
+      const route = this.reconcile(await fetchRoute(id, signal))
       const master = await this.masterOf(id, signal)
       if (master !== undefined) route.master = master
       return route
@@ -625,7 +649,7 @@ export class RouteLoader {
         index.routes[id].used = this.now()
         this.indexDirty = true
         if (this.now() - saved.savedAt >= STALE_MS || outdatedRoute(saved.value)) void this.refreshRoute(index, id, fetchRoute)
-        return saved.value
+        return this.reconcile(saved.value)
       }
     }
     throwIfCancelled(signal)
