@@ -8,6 +8,7 @@ import {
   platformsToGeoJSON,
   RouteChangeTracker,
   sharedStationsToGeoJSON,
+  sharedWaysToGeoJSON,
   stopsToGeoJSON,
   type PointCollection,
   type RouteCollection,
@@ -23,6 +24,7 @@ import { LOCATE_TIMEOUT_MS, LOCATE_ZOOM, locateErrorMessage } from '@/core/map/l
 import { baseStyleUrl } from './base-style'
 import type { DraftView } from '@/ui/edits/useDrafts'
 import { ensurePillImage } from './station-pill'
+import { ensureStripeImage } from './stripe-image'
 import { casingColour, needsCasing } from '@/ui/colour'
 import {
   emphasize,
@@ -56,6 +58,9 @@ const OVERVIEW_CASING_LAYER_ID = 'transit-overview-casing'
 const LAYER_ID = 'transit-routes-line'
 // Copies of the lit lines, drawn over the dimmed ones, so a hovered or selected line is on top of them.
 const LIT_CASING_LAYER_ID = 'routes-casing-lit'
+// Ways shared by several lines, drawn with diagonal stripes over them.
+const SHARED_SOURCE_ID = 'transit-shared-ways'
+const SHARED_LAYER_ID = 'transit-shared-ways-line'
 const LIT_LAYER_ID = 'transit-routes-line-lit'
 const LIT_OVERVIEW_CASING_LAYER_ID = 'transit-overview-casing-lit'
 const LIT_OVERVIEW_LAYER_ID = 'transit-overview-line-lit'
@@ -284,6 +289,9 @@ export function MapView({
       overview?.setData(withCasing(linesToGeoJSON(routes, map.getZoom())))
       shownRoutes = routes
       stops?.setData(stopsToGeoJSON(routes, map.getZoom()))
+      const sharedWays = sharedWaysToGeoJSON(routes)
+      for (const way of sharedWays.features) ensureStripeImage(map, way.properties.colours)
+      map.getSource<maplibregl.GeoJSONSource>(SHARED_SOURCE_ID)?.setData(sharedWays)
       platforms?.setData(platformsToGeoJSON(routes))
       const shared = sharedStationsToGeoJSON(routes, map.getZoom())
       for (const station of shared.features) ensurePillImage(map, station.properties.colours)
@@ -463,6 +471,7 @@ export function MapView({
       map.setPaintProperty(CASING_LAYER_ID, 'line-width', lineWidth(4, 4))
       map.setPaintProperty(LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(LAYER_ID, 'line-width', lineWidth(4))
+      map.setPaintProperty(SHARED_LAYER_ID, 'line-opacity', lineOpacity)
       // The lit lines are drawn again on top, at full opacity. Nothing is lit: the filter matches no line.
       const lit = litLines(highlight)
       const litFilter: maplibregl.FilterSpecification = lit.length > 0 ? (['any', ...lit] as maplibregl.FilterSpecification) : ['==', 1, 0]
@@ -518,6 +527,7 @@ export function MapView({
       map.addSource(STOP_SOURCE_ID, { type: 'geojson', data: emptyPoints })
       map.addSource(PLATFORM_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
       map.addSource(PILL_SOURCE_ID, { type: 'geojson', data: emptyPoints })
+      map.addSource(SHARED_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
       // A casing under each light route, a darker shade of the line, keeps it readable over the basemap.
       map.addLayer({
         id: CASING_LAYER_ID,
@@ -535,6 +545,15 @@ export function MapView({
         minzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': ['get', 'colour'], 'line-width': 4 },
+      })
+      // Shared ways are striped over the lines, under the lit copies so a selected line stays solid on top.
+      map.addLayer({
+        id: SHARED_LAYER_ID,
+        type: 'line',
+        source: SHARED_SOURCE_ID,
+        minzoom: config.minLineZoom,
+        layout: { 'line-cap': 'butt', 'line-join': 'round' },
+        paint: { 'line-pattern': ['get', 'image'], 'line-width': 4 },
       })
       // Lit lines on top: the same lines again, filtered to the selected and hovered ones, at full opacity.
       const noneLit: maplibregl.FilterSpecification = ['==', 1, 0]

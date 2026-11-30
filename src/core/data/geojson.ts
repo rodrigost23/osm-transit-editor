@@ -217,6 +217,44 @@ function laneAnchor(
   return [x / cos, -y]
 }
 
+export interface SharedWayProperties {
+  /** The colours of the lines that use the way, in route order, each once. */
+  colours: string[]
+  /** The name of the way's stripe image, from its colours. */
+  image: string
+}
+
+/**
+ * The ways used by more than one line, for the close-up view, where lines are drawn on their own tracks.
+ * Each carries the colours of the lines using it, so it is drawn with diagonal stripes over the lines.
+ * Ways used by one line only, or by several routes of the same line, are left out.
+ */
+export function sharedWaysToGeoJSON(routes: readonly RouteSource[]): {
+  type: 'FeatureCollection'
+  features: { type: 'Feature'; geometry: { type: 'LineString'; coordinates: [number, number][] }; properties: SharedWayProperties }[]
+} {
+  const counts = sharedWayCounts(routes)
+  const ways = new Map<number, { coordinates: [number, number][]; colours: string[] }>()
+  for (const route of [...routes].sort((a, b) => a.id - b.id)) {
+    const { colour } = resolveColour(route.tags.colour)
+    route.lines.forEach((line, at) => {
+      const way = route.ways?.[at]
+      if (way === undefined || line.length < 2 || (counts.get(way) ?? 0) < 2) return
+      const entry = ways.get(way) ?? { coordinates: line, colours: [] }
+      if (!entry.colours.includes(colour)) entry.colours.push(colour)
+      ways.set(way, entry)
+    })
+  }
+  const features = [...ways.values()]
+    .filter((way) => way.colours.length > 1)
+    .map((way) => ({
+      type: 'Feature' as const,
+      geometry: { type: 'LineString' as const, coordinates: way.coordinates },
+      properties: { colours: way.colours, image: `stripe-${way.colours.join('-')}` },
+    }))
+  return { type: 'FeatureCollection', features }
+}
+
 /** Black or white, whichever reads better on a hex colour from resolveColour. */
 export function contrastText(colour: string): '#000000' | '#ffffff' {
   const hex = colour.slice(1)
