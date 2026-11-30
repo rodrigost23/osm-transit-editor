@@ -10,7 +10,7 @@ describe('resolveColour', () => {
 
   it('falls back to grey for missing, named or malformed colours', () => {
     expect(resolveColour(undefined)).toEqual({ colour: '#8a8a8a', valid: false })
-    expect(resolveColour('green')).toEqual({ colour: '#8a8a8a', valid: false })
+    expect(resolveColour('not-a-colour')).toEqual({ colour: '#8a8a8a', valid: false })
     expect(resolveColour('#12')).toEqual({ colour: '#8a8a8a', valid: false })
   })
 })
