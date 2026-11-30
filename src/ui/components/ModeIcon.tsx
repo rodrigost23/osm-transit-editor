@@ -1,12 +1,12 @@
-import { Bus, Route, Ship, TrainFront, TrainTrack, TramFront, type LucideIcon } from 'lucide-react'
+import { Bus, CableCar, Route, Ship, TrainFront, TrainFrontTunnel, TrainTrack, TramFront, type LucideIcon } from 'lucide-react'
 
-/** The icon for each value of a route's route tag. Unknown modes get the generic route icon. */
+/** The icon for each value of a route's route tag. Each rail mode has its own icon; unknown modes get the generic route icon. */
 const MODE_ICONS: Record<string, LucideIcon> = {
-  subway: TrainFront,
-  light_rail: TramFront,
-  tram: TramFront,
+  subway: TrainFrontTunnel,
   train: TrainFront,
-  monorail: TrainTrack,
+  monorail: CableCar,
+  light_rail: TrainTrack,
+  tram: TramFront,
   bus: Bus,
   ferry: Ship,
 }
