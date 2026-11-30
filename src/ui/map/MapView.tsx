@@ -472,9 +472,9 @@ export function MapView({
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-width', 3)
       map.setPaintProperty(OVERVIEW_CASING_LAYER_ID, 'line-opacity', lineOpacity)
-      map.setPaintProperty(OVERVIEW_CASING_LAYER_ID, 'line-width', 5)
+      map.setPaintProperty(OVERVIEW_CASING_LAYER_ID, 'line-width', 4)
       map.setPaintProperty(CASING_LAYER_ID, 'line-opacity', lineOpacity)
-      map.setPaintProperty(CASING_LAYER_ID, 'line-width', lineWidth(4, 4))
+      map.setPaintProperty(CASING_LAYER_ID, 'line-width', lineWidth(4, 2))
       map.setPaintProperty(LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(LAYER_ID, 'line-width', lineWidth(4))
       map.setPaintProperty(SHARED_LAYER_ID, 'line-opacity', lineOpacity)
@@ -517,7 +517,7 @@ export function MapView({
         maxzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         filter: ['get', 'hasCasing'],
-        paint: { 'line-color': ['get', 'casing'], 'line-width': 5 },
+        paint: { 'line-color': ['get', 'casing'], 'line-width': 4 },
       })
       map.addLayer({
         id: OVERVIEW_LAYER_ID,
@@ -541,7 +541,7 @@ export function MapView({
         minzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         filter: ['get', 'hasCasing'],
-        paint: { 'line-color': ['get', 'casing'], 'line-width': 8 },
+        paint: { 'line-color': ['get', 'casing'], 'line-width': 6 },
       })
       map.addLayer({
         id: LAYER_ID,
@@ -562,9 +562,9 @@ export function MapView({
       })
       // Lit lines on top: the same lines again, filtered to the selected and hovered ones, at full opacity.
       const noneLit: maplibregl.FilterSpecification = ['==', 1, 0]
-      map.addLayer({ id: LIT_OVERVIEW_CASING_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 5 } })
+      map.addLayer({ id: LIT_OVERVIEW_CASING_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 4 } })
       map.addLayer({ id: LIT_OVERVIEW_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': 3 } })
-      map.addLayer({ id: LIT_CASING_LAYER_ID, type: 'line', source: SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 8 } })
+      map.addLayer({ id: LIT_CASING_LAYER_ID, type: 'line', source: SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 6 } })
       map.addLayer({ id: LIT_LAYER_ID, type: 'line', source: SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': 4 } })
       // Platforms run beside the track from STOP_MIN_ZOOM on, under the stations.
       map.addLayer({
