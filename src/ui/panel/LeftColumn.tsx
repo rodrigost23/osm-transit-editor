@@ -6,10 +6,11 @@ export interface LeftColumnProps {
   lines: ReactNode
   line: ReactNode
   station: ReactNode
+  changes: ReactNode
 }
 
-/** Shows the panel of the current view. The changes view is drawn by the history bar. */
-export function LeftColumn({ view, lines, line, station }: LeftColumnProps) {
+/** Shows the panel of the current view. */
+export function LeftColumn({ view, lines, line, station, changes }: LeftColumnProps) {
   switch (view) {
     case 'lines':
       return lines
@@ -18,6 +19,6 @@ export function LeftColumn({ view, lines, line, station }: LeftColumnProps) {
     case 'station':
       return station
     case 'changes':
-      return null
+      return changes
   }
 }
