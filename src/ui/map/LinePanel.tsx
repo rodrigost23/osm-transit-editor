@@ -158,25 +158,27 @@ export function LinePanel({ line, variants, selectedStopKey, onChooseVariant, on
         })}
       </div>
 
-      <div className="flex gap-1.5 px-4 pt-3 pb-2" role="group" aria-label="Route sections">
-        {SECTIONS.map((item) => {
-          const active = section === item.id
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setSection(item.id)}
-              className={cn(
-                'h-7 cursor-pointer rounded-full px-3 text-[12px] leading-4 font-semibold focus-visible:outline-none focus-visible:shadow-focus',
-                active ? 'bg-ink text-surface' : 'bg-ink-muted text-surface hover:bg-ink',
-              )}
-            >
-              {item.label}
-              {item.id === 'issues' && issues.errors.length + issues.warnings.length > 0 ? ` (${issues.errors.length + issues.warnings.length})` : ''}
-            </button>
-          )
-        })}
+      <div className="px-4 pt-3 pb-2">
+        <div className="flex gap-0.5 rounded-lg bg-surface-sunken p-0.5" role="group" aria-label="Route sections">
+          {SECTIONS.map((item) => {
+            const active = section === item.id
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSection(item.id)}
+                className={cn(
+                  'h-7 flex-1 cursor-pointer rounded-md border px-2 text-[12px] leading-4 font-medium focus-visible:outline-none focus-visible:shadow-focus',
+                  active ? 'border-transparent bg-surface font-semibold text-ink shadow-control' : 'border-transparent text-ink-muted hover:text-ink',
+                )}
+              >
+                {item.label}
+                {item.id === 'issues' && issues.errors.length + issues.warnings.length > 0 ? ` (${issues.errors.length + issues.warnings.length})` : ''}
+              </button>
+            )
+          })}
+        </div>
       </div>
 
       {section === 'stations' && (
