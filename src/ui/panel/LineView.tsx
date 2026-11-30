@@ -1,5 +1,5 @@
-// The selected line in the left column: the route_master with its Edit line section, the routes as tabs,
-// and the Stations, Tags and Issues of the selected route.
+// The selected line in the left column: the route_master with its Edit line section, a select for the route
+// with its direction toggle, and the Stations, Tags and Issues of the selected route.
 import { useState } from 'react'
 import { modeLabel, type RouteSource, type Stop } from '@/core/data/geojson'
 import { lineColour, lineHeader } from '@/core/data/lines'
@@ -14,12 +14,12 @@ import { NetworkLogo } from '@/ui/components/NetworkLogo'
 import { ModeIcon } from '@/ui/components/ModeIcon'
 import { PanelShell } from './PanelShell'
 import { PanelHeader } from './PanelHeader'
-import { Segmented } from './Segmented'
+import { Tabs } from '@/ui/components/Tabs'
 import { TagsForm, type TagsFormProps } from './TagsForm'
 import { osmLink } from './osm-link'
 import { LineSummary } from './line/LineSummary'
 import { MasterEditor } from './line/MasterEditor'
-import { RouteTabs } from './line/RouteTabs'
+import { RouteSelect } from './line/RouteSelect'
 import { StationsSection } from './line/StationsSection'
 import { IssuesSection } from './line/IssuesSection'
 
@@ -131,25 +131,17 @@ export function LineView({ line, variants, onChooseVariant, onChooseStop, onBack
           onEdit={editLine}
         />
       )}
-      <RouteTabs variants={variants} currentId={current.id} onChoose={onChooseVariant} />
-      <p className="ui-code px-4 pt-3 text-[11px] leading-4 text-ink-subtle">
-        Route{' '}
-        <a className="text-accent underline" href={osmLink('relation', current.id)} target="_blank" rel="noopener noreferrer">
-          {current.id}
-        </a>
-      </p>
-      <div className="px-4 pt-2 pb-2">
-        <Segmented<Section>
-          ariaLabel="Route sections"
-          value={section}
-          onChange={setSection}
-          options={[
-            { id: 'stations', label: 'Stations' },
-            { id: 'tags', label: 'Tags' },
-            { id: 'issues', label: issueCount > 0 ? `Issues (${issueCount})` : 'Issues' },
-          ]}
-        />
-      </div>
+      <RouteSelect variants={variants} currentId={current.id} onChoose={onChooseVariant} />
+      <Tabs<Section>
+        ariaLabel="Route sections"
+        value={section}
+        onChange={setSection}
+        options={[
+          { id: 'stations', label: 'Stations', badge: stops.length },
+          { id: 'tags', label: 'Tags' },
+          { id: 'issues', label: 'Issues', badge: issueCount, tone: issueCount > 0 ? 'warning' : 'neutral' },
+        ]}
+      />
 
       {section === 'stations' && <StationsSection stops={stops} variants={variants} current={current} onChooseStop={onChooseStop} />}
       {section === 'tags' && (
