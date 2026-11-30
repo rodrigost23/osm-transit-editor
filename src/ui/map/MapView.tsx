@@ -167,6 +167,8 @@ interface MapViewProps {
   hiddenModes: ReadonlySet<string>
   /** Reports the modes on the map, so the screen can offer them as chips. */
   setModesOnMap: Dispatch<SetStateAction<string[]>>
+  /** Set while lines are being loaded. The lines panel shows it on its reload button. */
+  setLoading: Dispatch<SetStateAction<boolean>>
 }
 
 export function MapView({
@@ -181,6 +183,7 @@ export function MapView({
   viewRef,
   hiddenModes,
   setModesOnMap,
+  setLoading,
 }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
@@ -192,7 +195,6 @@ export function MapView({
   // Seconds until the OSM API is asked again after a rate limit, or null when no cooldown is running.
   const [waitSeconds, setWaitSeconds] = useState<number | null>(null)
   const [zoomedOut, setZoomedOut] = useState(false)
-  const [loading, setLoading] = useState(false)
   // What went wrong with the last load, or null when everything in view loaded.
   const [loadError, setLoadError] = useState<string | null>(null)
   // What went wrong with the last locate request, or null.
@@ -672,7 +674,7 @@ export function MapView({
       marker?.remove()
       map.remove()
     }
-  }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef, viewRef, setModesOnMap])
+  }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef, viewRef, setModesOnMap, setLoading])
 
   // A place or line chosen in the search moves the map there. The map then loads the lines of the new view.
   useEffect(() => {
@@ -691,7 +693,6 @@ export function MapView({
     <>
       <div ref={container} className="map" style={{ position: 'absolute', inset: 0 }} />
       {zoomedOut && <p className="zoom-hint">Zoom in to see lines.</p>}
-      {loading && !zoomedOut && !loadError && <p className="zoom-hint">Loading lines…</p>}
       {waitSeconds !== null && (
         <p className="zoom-hint" role="status">
           Rate limited by OpenStreetMap, retrying in {waitSeconds} s.

@@ -72,12 +72,6 @@ export function routeCentre(route: RouteSource): { lat: number; lon: number } | 
   return { lat, lon }
 }
 
-/** The network of a line: its network tag, then its operator, or '' when neither is tagged. */
-export function lineNetwork(route: RouteSource): string {
-  const tags = lineHeader(route).tags
-  return tags.network || tags.operator || ''
-}
-
 /** The order of the modes in a network: metro, then train, monorail, light rail and tram, then the rest. */
 const MODE_ORDER = ['subway', 'train', 'monorail', 'light_rail', 'tram', 'bus', 'ferry']
 
@@ -89,7 +83,8 @@ export interface ModeGroup {
 
 /**
  * The lines grouped by mode: metro, train, monorail, light rail, tram, then the rest. Inside a mode,
- * lines are ordered by network (lines with no network last), then by name.
+ * lines are ordered by ref (numbers in numeric order, so 2 comes before 10; lines with no ref last),
+ * then by name.
  */
 export function groupByMode(lines: readonly RouteSource[][]): ModeGroup[] {
   const byMode = new Map<string, RouteSource[][]>()
@@ -107,12 +102,12 @@ export function groupByMode(lines: readonly RouteSource[][]): ModeGroup[] {
     .map((mode) => ({ mode, lines: byMode.get(mode) ?? [] }))
   for (const group of groups) {
     group.lines.sort((a, b) => {
-      const networkA = lineNetwork(a[0])
-      const networkB = lineNetwork(b[0])
-      if (networkA !== networkB) {
-        if (networkA === '') return 1
-        if (networkB === '') return -1
-        return compare(networkA, networkB)
+      const refA = lineHeader(a[0]).tags.ref ?? ''
+      const refB = lineHeader(b[0]).tags.ref ?? ''
+      if (refA !== refB) {
+        if (refA === '') return 1
+        if (refB === '') return -1
+        return compare(refA, refB)
       }
       return compare(lineName(lineHeader(a[0])), lineName(lineHeader(b[0])))
     })

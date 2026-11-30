@@ -40,6 +40,8 @@ export function StartScreen() {
   // The transport modes switched off with the chips under the search, and the modes the map has loaded.
   const [hiddenModes, setHiddenModes] = useState<ReadonlySet<string>>(new Set())
   const [modesOnMap, setModesOnMap] = useState<string[]>([])
+  // Set while the map loads lines for the view. The reload button of the lines list shows it.
+  const [loading, setLoading] = useState(false)
   const [visible, setVisible] = useState<RouteSource[]>([])
   const [selectedId, setSelectedId] = useState<number | null>(null)
   // The line under the pointer, on the map or in the list. Both highlight it.
@@ -196,6 +198,7 @@ export function StartScreen() {
         viewRef={viewRef}
         hiddenModes={hiddenModes}
         setModesOnMap={setModesOnMap}
+        setLoading={setLoading}
       />
       {selectedRoute ? (
         <LinePanel
@@ -299,8 +302,15 @@ export function StartScreen() {
                 <h2 className="text-[14px] leading-5 font-semibold">Lines on screen</h2>
                 <p className="text-caption text-ink-subtle">{lines.length} lines</p>
               </div>
-              <Button variant="ghost" size="sm" onClick={() => reloadRef.current()}>
-                ↻ Reload
+              <Button variant="ghost" size="sm" aria-busy={loading} onClick={() => reloadRef.current()}>
+                {loading ? (
+                  <>
+                    <span aria-hidden className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />
+                    Loading…
+                  </>
+                ) : (
+                  '↻ Reload'
+                )}
               </Button>
             </div>
             {lines.length === 0 && (
