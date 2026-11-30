@@ -524,6 +524,14 @@ function nearestDrawnPoint(lines: [number, number][][], point: [number, number])
   return [best.x / cos, -best.y]
 }
 
+/**
+ * The colour tag of a line on the map: its route_master's colour when the master has one, otherwise its first
+ * route's. The routes of one line are drawn in this colour, so editing a route that is not first still shows.
+ */
+export function lineColourTag(group: readonly RouteSource[]): string | undefined {
+  return group[0].master?.tags.colour || group[0].tags.colour
+}
+
 export function linesToGeoJSON(routes: readonly RouteSource[], zoom = 12): OverviewCollection {
   const { mains, reference, laneOffset } = overviewLanes(routes)
   const sharedWays = sharedWayCounts(routes)
@@ -531,7 +539,7 @@ export function linesToGeoJSON(routes: readonly RouteSource[], zoom = 12): Overv
   const features: OverviewFeature[] = []
   mains.forEach(({ route, group }, index) => {
     const first = group[0]
-    const { colour, valid } = resolveColour(first.tags.colour)
+    const { colour, valid } = resolveColour(lineColourTag(group))
     const shifted = drawnLines(route, reference, sharedWays, laneOffset[index], zoom)
     for (const coordinates of shifted) {
       features.push({
@@ -580,7 +588,7 @@ export function sharedStationsToGeoJSON(routes: readonly RouteSource[], zoom = 1
     const route = mainRoute(group)
     if (route && route.lines.length > 0) {
       const offset = offsets.get(route.id) ?? 0
-      mains.push({ colour: resolveColour(group[0].tags.colour).colour, route, drawn: drawnLines(route, reference, sharedWays, offset, zoom) })
+      mains.push({ colour: resolveColour(lineColourTag(group)).colour, route, drawn: drawnLines(route, reference, sharedWays, offset, zoom) })
     }
   }
 
