@@ -22,16 +22,26 @@ describe('isActive', () => {
 
 describe('opacityFor', () => {
   it('keeps everything opaque while nothing is lit', () => {
-    expect(opacityFor(false, litLines(none))).toBe(1)
+    expect(opacityFor(none, litLines(none))).toBe(1)
   })
 
-  it('dims what is not lit while something is lit', () => {
+  it('dims what is not lit while something is hovered', () => {
     const highlight = { ...none, hoverLines: ['2||'] }
-    expect(opacityFor(isActive(highlight), litLines(highlight))).toEqual([
+    expect(opacityFor(highlight, litLines(highlight))).toEqual([
       'case',
       ['any', ['in', ['get', 'lineKey'], ['literal', ['2||']]]],
       1,
       DIMMED_OPACITY,
+    ])
+  })
+
+  it('hides what is not lit while a line is selected', () => {
+    const highlight = { ...none, selectedKey: '1||' }
+    expect(opacityFor(highlight, litLines(highlight))).toEqual([
+      'case',
+      ['any', ['==', ['get', 'lineKey'], '1||']],
+      1,
+      0,
     ])
   })
 })
