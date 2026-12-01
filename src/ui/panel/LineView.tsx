@@ -75,7 +75,8 @@ export function LineView({ line, variants, onChooseVariant, onChooseStop, onBack
         if (tags[key] === undefined) delete next[key]
         else next[key] = tags[key]
       }
-      if (changed) onEdit(route.id, route.tags, next, coalesce, name)
+      // A route keeps its own name: the master's "(master)" label is not its name.
+      if (changed) onEdit(route.id, route.tags, next, coalesce, route.tags.name || route.tags.ref || `Relation ${route.id}`)
     }
   }
 

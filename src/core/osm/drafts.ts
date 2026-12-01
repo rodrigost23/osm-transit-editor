@@ -39,6 +39,15 @@ export function effectiveTags(state: DraftState, relationId: number): Tags | und
   return state.base[relationId]
 }
 
+/**
+ * The name shown for a relation, read from its own tags so it stays right for old saved drafts too.
+ * Only a route_master gets the "(master)" suffix.
+ */
+export function relationName(tags: Tags, relationId: number): string {
+  const name = tags.name || tags.ref || `Relation ${relationId}`
+  return tags.type === 'route_master' ? `${name} (master)` : name
+}
+
 /** The relations whose tags differ from the server's, in id order. */
 export function pendingChanges(state: DraftState): PendingChange[] {
   return Object.keys(state.base)
@@ -48,7 +57,7 @@ export function pendingChanges(state: DraftState): PendingChange[] {
       const base = state.base[relationId]
       const tags = effectiveTags(state, relationId) ?? base
       const diff = tagDiff(base, tags)
-      return diffSize(diff) === 0 ? [] : [{ relationId, name: state.names[relationId] ?? `Relation ${relationId}`, base, tags, diff }]
+      return diffSize(diff) === 0 ? [] : [{ relationId, name: relationName(tags, relationId), base, tags, diff }]
     })
 }
 
