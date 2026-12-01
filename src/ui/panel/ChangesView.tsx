@@ -38,8 +38,9 @@ export function ChangesView({ pending, onBack, onGoTo, onRevert, onRevertAll, on
           {pending.map((change) => (
             <li key={change.relationId} className="space-y-1 px-4 py-2">
               <div className="flex items-center justify-between gap-2">
-                <p className="min-w-0 truncate text-[13px] font-semibold">
-                  {change.name} <span className="ui-code font-normal text-ink-subtle">relation {change.relationId}</span>
+                <p className="min-w-0 text-[13px] font-semibold">
+                  <span className="truncate">{change.name}</span>{' '}
+                  <span className="ui-code font-normal whitespace-nowrap text-ink-subtle">relation {change.relationId}</span>
                 </p>
                 <div className="flex shrink-0 gap-1">
                   <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => onGoTo(change.relationId)}>
