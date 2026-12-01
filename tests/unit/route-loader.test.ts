@@ -266,3 +266,19 @@ describe('track ways only', () => {
     expect(relationRoute(parseOsmJson(json), 5).lines).toHaveLength(2)
   })
 })
+
+describe('page open', () => {
+  it('refreshes stale saved routes without looking for new relations', async () => {
+    const api = fakeApi()
+    const clock = fakeClock()
+    const store = new MemoryStore(300)
+    await loaderFor(api, clock, store).load(oneTile, signal())
+    clock.sleep(8 * 24 * 60 * 60 * 1000)
+    const mapCalls = api.count('/map.json?bbox=')
+    const routeCalls = api.count('/relation/7/full.json')
+    const result = await loaderFor(api, clock, store).load(oneTile, signal())
+    expect(result.routes.map((route) => route.id)).toEqual([7])
+    expect(api.count('/map.json?bbox=')).toBe(mapCalls)
+    await vi.waitFor(() => expect(api.count('/relation/7/full.json')).toBeGreaterThan(routeCalls))
+  })
+})

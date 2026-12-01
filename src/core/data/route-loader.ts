@@ -346,6 +346,7 @@ export class RouteLoader {
   private active = 0
   private readonly waiting: (() => void)[] = []
   private readonly refreshing = new Set<string>()
+  private firstLoad = true
   private readonly inflight = new Map<number, Promise<RouteSource>>()
   // Tags this editor saved, with the version the server gave them. A copy of the route with an older version is not trusted.
   private readonly written = new Map<number, { tags: Record<string, string>; version: number }>()
@@ -384,11 +385,14 @@ export class RouteLoader {
     options: LoadOptions = {},
   ): Promise<LoadResult> {
     throwIfCancelled(signal)
+    // The first load of a loader is the page opening: its stale data is refreshed, but no new relations are searched for.
+    const pageOpen = this.firstLoad
+    this.firstLoad = false
     try {
       if (options.overpassFirst && this.overpassUrls.length > 0) {
         return await this.loadFromMirrors(box, signal, onUpdate, options.refresh)
       }
-      return await this.loadFromOsm(box, signal, onUpdate, options.refresh)
+      return await this.loadFromOsm(box, signal, onUpdate, options.refresh, pageOpen)
     } finally {
       await this.flush()
     }
@@ -409,7 +413,13 @@ export class RouteLoader {
     return saved.flatMap((entry) => (entry && isRoute(entry.value) ? [entry.value] : []))
   }
 
-  private async loadFromOsm(box: BoundingBox, signal: AbortSignal, onUpdate?: (result: LoadResult) => void, refresh = false): Promise<LoadResult> {
+  private async loadFromOsm(
+    box: BoundingBox,
+    signal: AbortSignal,
+    onUpdate?: (result: LoadResult) => void,
+    refresh = false,
+    pageOpen = false,
+  ): Promise<LoadResult> {
     const index = await this.ready()
     const tiles = tilesIn(box)
     const centre = centreOf(box)
@@ -430,8 +440,11 @@ export class RouteLoader {
       return routes
     }
 
+    // A refresh asks again for the routes already loaded in the view before it looks for new ones.
+    if (refresh) await show()
     const uncovered = refresh ? tiles : await this.uncovered(tiles)
-    if (!refresh) this.refreshStale(index, tiles)
+    // Opening the page does not look for new relations: stale saved routes are still refreshed by id, as they are shown.
+    if (!refresh && !pageOpen) this.refreshStale(index, tiles)
     const missing = uncovered.sort(byDistance(centre)).slice(0, NEAREST_TILES)
     await Promise.all(
       missing.map(async (tile) => {

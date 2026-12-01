@@ -12,7 +12,8 @@ const COMMONS_FILE = 'https://commons.wikimedia.org/wiki/Special:FilePath/'
 /** Properties that lead from a line to its network: transport network, part of, operator, owned by. */
 const NETWORK_LINKS = ['P16', 'P361', 'P137', 'P127'] as const
 const MAX_LEVELS = 3
-const FOUND_TTL_MS = 30 * 24 * 3600_000
+// Wikidata changes its logos, so a found logo is asked again after a week, a miss after a week too.
+const FOUND_TTL_MS = 7 * 24 * 3600_000
 const MISSING_TTL_MS = 7 * 24 * 3600_000
 
 interface Claim {
@@ -106,10 +107,18 @@ function cacheKey(tags: Record<string, string>, property: ImageProperty): string
 }
 
 const pending = new Map<string, Promise<string | null>>()
+// Entries saved before this time are asked again, once. Set by revalidateLogos.
+let revalidatedSince = 0
+
+/** Asks Wikidata again for every logo, the next time each is shown. Called by the Refresh button. */
+export function revalidateLogos(now: number = Date.now()): void {
+  revalidatedSince = now
+}
 
 /**
  * The logo file for the tags of a line or network, cached in the store. Found logos are kept
- * 30 days, misses 7. Resolves to null when there is no logo or Wikidata cannot be reached.
+ * 7 days, misses too, and both are asked again after a revalidation. Resolves to null when there is
+ * no logo or Wikidata cannot be reached.
  */
 export function networkLogo(
   tags: Record<string, string>,
@@ -127,7 +136,7 @@ export function networkLogo(
     const file = cached?.value
     if (cached && (typeof file === 'string' || file === null)) {
       const age = now() - cached.savedAt
-      if (age < (file === null ? MISSING_TTL_MS : FOUND_TTL_MS)) return file
+      if (age < (file === null ? MISSING_TTL_MS : FOUND_TTL_MS) && cached.savedAt >= revalidatedSince) return file
     }
     try {
       const found = await findLogoFile(tags, fetchFn, property)
