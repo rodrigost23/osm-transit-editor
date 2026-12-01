@@ -36,7 +36,6 @@ import {
   emphasize,
   lineWidth,
   hoveredStationMatch,
-  isActive,
   litLines,
   litStations,
   opacityFor,
@@ -481,9 +480,8 @@ export function MapView({
         hoverLines: [...new Set([...(hoveredKeyRef.current ? [hoveredKeyRef.current] : []), ...hoverStationLines])],
         hoverName,
       }
-      const active = isActive(highlight)
-      const lineOpacity = opacityFor(active, litLines(highlight))
-      const stationOpacity = opacityFor(active, litStations(highlight))
+      const lineOpacity = opacityFor(highlight, litLines(highlight))
+      const stationOpacity = opacityFor(highlight, litStations(highlight))
       const stationMatch = hoveredStationMatch(highlight)
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-width', 3)

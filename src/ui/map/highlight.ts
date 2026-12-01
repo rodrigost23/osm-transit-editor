@@ -51,10 +51,14 @@ export function litStations(highlight: Highlight): PaintExpression[] {
   return lit
 }
 
-/** Full opacity for what is lit, dimmed for the rest while anything is lit. */
-export function opacityFor(active: boolean, lit: PaintExpression[]): NumberPaint {
-  if (!active) return 1
-  return asPaint(['case', ['any', ...lit], 1, DIMMED_OPACITY])
+/**
+ * Full opacity for what is lit, and for the rest while anything is lit: dimmed on hover, hidden while a line is
+ * selected, so the other lines and stations disappear.
+ */
+export function opacityFor(highlight: Highlight, lit: PaintExpression[]): NumberPaint {
+  if (!isActive(highlight)) return 1
+  const rest = highlight.selectedKey !== null ? 0 : DIMMED_OPACITY
+  return asPaint(['case', ['any', ...lit], 1, rest])
 }
 
 /** A value scaled by `factor`, such as a dimmed opacity that stays a fraction of the full one. */
