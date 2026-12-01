@@ -22,6 +22,7 @@ import {
 } from '@/core/data/geojson'
 import { IndexedDbStore } from '@/core/data/idb-store'
 import { lineKey, routesInView } from '@/core/data/lines'
+import { revalidateLogos } from '@/core/data/logos'
 import { describeError, RouteLoader } from '@/core/data/route-loader'
 import { LayeredStore, MemoryStore } from '@/core/data/store'
 import { formatHash, parseHash, parseSelection, type MapPosition } from '@/core/map/position'
@@ -401,7 +402,10 @@ export function MapView({
       if (next) show(routes, next)
     }
     retry.current = () => void loadLines()
-    reloadRef.current = () => void loadLines(true)
+    reloadRef.current = () => {
+      revalidateLogos()
+      void loadLines(true)
+    }
     refreshItemRef.current = (id) => {
       // Only routes on the map are refreshed. A route_master is not a route, and its tags come with its routes.
       if (!seen.has(id)) return

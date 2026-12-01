@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { IndexedDbStore } from '@/core/data/idb-store'
-import { type ImageProperty, logoUrl, networkLogo } from '@/core/data/logos'
+import { type ImageProperty, logoUrl, networkLogo, onLogoRevalidation } from '@/core/data/logos'
 import { LayeredStore, MemoryStore } from '@/core/data/store'
 
 const store = new LayeredStore(new MemoryStore(100), new IndexedDbStore())
@@ -25,6 +25,9 @@ export function NetworkLogo({ tags, size, className, property = 'P154', fallback
   const key = `${property}|${wikidata}|${line}`
   // The result is kept with the item it was found for, so a change of line never shows the old image.
   const [result, setResult] = useState<{ key: string; file: string | null; failed: boolean }>({ key, file: null, failed: false })
+  // Bumped by the Refresh button, so an image already on screen asks Wikidata again.
+  const [revision, setRevision] = useState(0)
+  useEffect(() => onLogoRevalidation(() => setRevision((n) => n + 1)), [])
   useEffect(() => {
     let current = true
     void networkLogo({ 'network:wikidata': wikidata, wikidata: line }, store, fetchFn, Date.now, property).then((found) => {
@@ -33,7 +36,7 @@ export function NetworkLogo({ tags, size, className, property = 'P154', fallback
     return () => {
       current = false
     }
-  }, [key, wikidata, line, property])
+  }, [key, wikidata, line, property, revision])
   const file = result.key === key && !result.failed ? result.file : null
   if (!file) return <>{fallback}</>
   return (

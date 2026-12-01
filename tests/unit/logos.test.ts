@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findLogoFile, LOGO_IMAGE_ORIGINS, logoUrl, networkLogo, type FetchLike } from '@/core/data/logos'
+import { findLogoFile, LOGO_IMAGE_ORIGINS, logoUrl, networkLogo, revalidateLogos, type FetchLike } from '@/core/data/logos'
 import { MemoryStore, type Store } from '@/core/data/store'
 
 type Claims = Record<string, unknown[]>
@@ -67,17 +67,17 @@ describe('networkLogo', () => {
     expect(calls).toHaveLength(1)
   })
 
-  it('remembers a miss for a week and asks again after that', async () => {
+  it('remembers a miss for a day and asks again after that', async () => {
     const calls: string[] = []
     const store = new MemoryStore(10)
     const tags = { 'network:wikidata': 'Q33' }
     const fetchFn = wikidata({}, calls)
     let now = 0
     expect(await networkLogo(tags, store, fetchFn, () => now)).toBeNull()
-    now = 6 * 24 * 3600_000
+    now = 6 * 3600_000
     await networkLogo(tags, store, fetchFn, () => now)
     expect(calls).toHaveLength(1)
-    now = 8 * 24 * 3600_000
+    now = 2 * 24 * 3600_000
     await networkLogo(tags, store, fetchFn, () => now)
     expect(calls).toHaveLength(2)
   })
@@ -196,5 +196,22 @@ describe('networkLogo edge cases', () => {
     const results = await Promise.all([networkLogo(tags, store, fetchFn), networkLogo(tags, store, fetchFn)])
     expect(results).toEqual(['F.svg', 'F.svg'])
     expect(calls).toHaveLength(1)
+  })
+})
+
+describe('networkLogo revalidation', () => {
+  it('asks again for a logo saved before a revalidation, even when it is fresh', async () => {
+    const calls: string[] = []
+    const store = new MemoryStore(10)
+    const tags = { 'network:wikidata': 'Q57' }
+    const fetchFn = wikidata({ Q57: { P154: [item('D.svg')] } }, calls)
+    await networkLogo(tags, store, fetchFn, () => 5)
+    try {
+      revalidateLogos(10)
+      expect(await networkLogo(tags, store, fetchFn, () => 6)).toBe('D.svg')
+      expect(calls).toHaveLength(2)
+    } finally {
+      revalidateLogos(0)
+    }
   })
 })
