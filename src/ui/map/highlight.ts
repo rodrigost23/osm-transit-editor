@@ -20,6 +20,8 @@ export interface Highlight {
   hoverLines: string[]
   /** The name of the station under the pointer, or null. */
   hoverName: string | null
+  /** The route whose page is open, or null for the whole line. Only this route is lit, and the rest of its line is faded. */
+  focusRouteId?: number | null
 }
 
 /** Opacity of what is not lit, while anything is lit. */
@@ -37,7 +39,8 @@ export function isActive(highlight: Highlight): boolean {
 /** Conditions that light a line-like feature: it belongs to the selected or a hovered line. */
 export function litLines(highlight: Highlight): PaintExpression[] {
   const lit: PaintExpression[] = []
-  if (highlight.selectedKey !== null) lit.push(['==', ['get', 'lineKey'], highlight.selectedKey])
+  if (highlight.focusRouteId != null) lit.push(['==', ['get', 'relationId'], highlight.focusRouteId])
+  else if (highlight.selectedKey !== null) lit.push(['==', ['get', 'lineKey'], highlight.selectedKey])
   if (highlight.hoverLines.length > 0) lit.push(['in', ['get', 'lineKey'], ['literal', highlight.hoverLines]])
   return lit
 }
@@ -55,9 +58,11 @@ export function litStations(highlight: Highlight): PaintExpression[] {
  * Full opacity for what is lit, and for the rest while anything is lit: dimmed on hover, hidden while a line is
  * selected, so the other lines and stations disappear.
  */
-export function opacityFor(highlight: Highlight, lit: PaintExpression[]): NumberPaint {
+export function opacityFor(highlight: Highlight, lit: PaintExpression[], sameLine: PaintExpression | null = null): NumberPaint {
   if (!isActive(highlight)) return 1
-  const rest = highlight.selectedKey !== null ? 0 : DIMMED_OPACITY
+  // With a route open, the rest of its line is faded rather than hidden, so the other direction stays visible.
+  const focused = highlight.focusRouteId != null && highlight.selectedKey !== null && sameLine !== null
+  const rest = focused ? ['case', sameLine, DIMMED_OPACITY, 0] : highlight.selectedKey !== null ? 0 : DIMMED_OPACITY
   return asPaint(['case', ['any', ...lit], 1, rest])
 }
 

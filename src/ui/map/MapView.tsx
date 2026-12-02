@@ -187,6 +187,8 @@ interface MapViewProps {
   selectedKey: string | null
   /** The id of the selected route, or null. Its direction gets arrows along the line. */
   selectedRouteId: number | null
+  /** The route whose page is open, or null. Then only that route gets arrows and is lit. */
+  focusRouteId: number | null
   /** The line key under the pointer in the list, or null. Lit like a line hovered on the map. */
   hoveredKey: string | null
   /** Set when the pointer moves onto or off a line on the map. */
@@ -217,6 +219,7 @@ export function MapView({
   setSelectedId,
   selectedKey,
   selectedRouteId,
+  focusRouteId,
   hoveredKey,
   setHoveredLine,
   setVisible,
@@ -234,6 +237,7 @@ export function MapView({
   // The selection and the restyling of the layers for it, which the map effect sets up once the map exists.
   const selectedKeyRef = useRef<string | null>(selectedKey)
   const selectedRouteIdRef = useRef<number | null>(selectedRouteId)
+  const focusRouteIdRef = useRef<number | null>(focusRouteId)
   const hoveredKeyRef = useRef<string | null>(hoveredKey)
   const applyHighlight = useRef<() => void>(() => {})
   const retry = useRef<() => void>(() => {})
@@ -250,9 +254,10 @@ export function MapView({
   useEffect(() => {
     selectedKeyRef.current = selectedKey
     selectedRouteIdRef.current = selectedRouteId
+    focusRouteIdRef.current = focusRouteId
     hoveredKeyRef.current = hoveredKey
     applyHighlight.current()
-  }, [selectedKey, selectedRouteId, hoveredKey])
+  }, [selectedKey, selectedRouteId, focusRouteId, hoveredKey])
 
   useEffect(() => {
     hiddenModesRef.current = hiddenModes
@@ -314,19 +319,20 @@ export function MapView({
       overview: map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID),
     })
     // The direction arrows follow the selected route. They are set again only when it or the shown routes change.
-    let arrowsShown: { routes: RouteSource[]; selectedId: number | null; key: string | null } | null = null
+    let arrowsShown: { routes: RouteSource[]; selectedId: number | null; key: string | null; focus: number | null } | null = null
     const updateArrows = () => {
       const source = map.getSource<maplibregl.GeoJSONSource>(ARROW_SOURCE_ID)
       const selectedId = selectedRouteIdRef.current
       const key = selectedKeyRef.current
+      const focus = focusRouteIdRef.current
       if (!source) return
-      if (arrowsShown?.routes === shownRoutes && arrowsShown.selectedId === selectedId && arrowsShown.key === key) return
-      arrowsShown = { routes: shownRoutes, selectedId, key }
+      if (arrowsShown?.routes === shownRoutes && arrowsShown.selectedId === selectedId && arrowsShown.key === key && arrowsShown.focus === focus) return
+      arrowsShown = { routes: shownRoutes, selectedId, key, focus }
       // With a line selected, its direction gets arrows. Without one, every line shows arrows where its routes split.
       const routes =
         key === null
           ? groupLines(shownRoutes).flatMap(unselectedArrowRoutes)
-          : arrowRoutes(shownRoutes.filter((route) => lineKey(route) === key), selectedId)
+          : arrowRoutes(shownRoutes.filter((route) => lineKey(route) === key), selectedId, focus !== null)
       const collection = arrowsToGeoJSON(routes)
       source.setData({
         type: 'FeatureCollection',
@@ -517,11 +523,13 @@ export function MapView({
       updateArrows()
       const highlight: Highlight = {
         selectedKey: selectedKeyRef.current,
+        focusRouteId: focusRouteIdRef.current,
         hoverLines: [...new Set([...(hoveredKeyRef.current ? [hoveredKeyRef.current] : []), ...hoverStationLines])],
         hoverName,
       }
-      const lineOpacity = opacityFor(highlight, litLines(highlight))
-      const stationOpacity = opacityFor(highlight, litStations(highlight))
+      const selectedKey = highlight.selectedKey
+      const lineOpacity = opacityFor(highlight, litLines(highlight), selectedKey === null ? null : ['==', ['get', 'lineKey'], selectedKey])
+      const stationOpacity = opacityFor(highlight, litStations(highlight), selectedKey === null ? null : ['in', selectedKey, ['get', 'lines']])
       const stationMatch = hoveredStationMatch(highlight)
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-width', 3)

@@ -1,39 +1,45 @@
-// The selected line in the left column: the route_master with its Edit line section, a select for the route
-// with its direction toggle, and the Stations, Tags and Issues of the selected route.
+// The selected line in the left column. Its page has two tabs: Routes, which opens a route's own page, and Tags,
+// which edits the route_master. A route's page has Stations, Tags and Issues, and lights only that route on the map.
 import { useState } from 'react'
+import { ArrowLeftRight, ExternalLink } from 'lucide-react'
 import { modeLabel, type RouteSource, type Stop } from '@/core/data/geojson'
 import { lineColour, lineHeader } from '@/core/data/lines'
-import { resolveColour } from '@/core/data/colour'
 import { ROUTE_SET } from '@/core/osm/route-fields'
 import { checkTags, type TagEntry } from '@/core/osm/tags'
 import { loadToken } from '@/core/auth/storage'
 import { browserStorage } from '@/ui/auth/browser-storage'
-import { displayLineName } from '@/ui/format'
+import { directionLabel, displayLineName } from '@/ui/format'
 import { LineBadge } from '@/ui/components/LineBadge'
 import { NetworkLogo } from '@/ui/components/NetworkLogo'
-import { ModeIcon } from '@/ui/components/ModeIcon'
-import { PanelShell } from './PanelShell'
-import { PanelHeader } from './PanelHeader'
+import { Button } from '@/ui/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/ui/components/ui/tabs'
 import { Badge } from '@/ui/components/ui/badge'
+import { PanelShell } from './PanelShell'
+import { PanelHeader } from './PanelHeader'
+import { PanelMessage } from './PanelMessage'
 import { TagsForm, type TagsFormProps } from './TagsForm'
 import { osmLink } from './osm-link'
-import { LineSummary } from './line/LineSummary'
 import { MasterEditor } from './line/MasterEditor'
-import { RouteSelect } from './line/RouteSelect'
+import { RouteList } from './line/RouteList'
 import { StationsSection } from './line/StationsSection'
 import { IssuesSection } from './line/IssuesSection'
+import { reverseVariant } from './line/variants'
 
+type LineTab = 'routes' | 'tags'
 type Section = 'stations' | 'tags' | 'issues'
 
 /** Tags that the routes of a line usually share. Edited on the line, they can be applied to every route as well. */
 const SHARED_KEYS = ['colour', 'network', 'operator']
 
 export interface LineViewProps {
+  /** The selected route. Its line is the one shown. */
   line: RouteSource
   /** Every route of the line, one per direction. */
   variants: RouteSource[]
-  onChooseVariant: (variant: RouteSource) => void
+  /** Whether the selected route's own page is open. */
+  routeOpen: boolean
+  onOpenRoute: (variant: RouteSource) => void
+  onCloseRoute: () => void
   onChooseStop: (stop: Stop) => void
   onBack: () => void
   /** The server's tags for a relation before its pending edits, or undefined. */
@@ -42,20 +48,15 @@ export interface LineViewProps {
   onEdit: (relationId: number, current: Record<string, string>, tags: Record<string, string>, coalesce: string | null, name: string) => void
 }
 
-export function LineView({ line, variants, onChooseVariant, onChooseStop, onBack, baseOf, onEdit }: LineViewProps) {
+export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute, onChooseStop, onBack, baseOf, onEdit }: LineViewProps) {
+  const [lineTab, setLineTab] = useState<LineTab>('routes')
   const [section, setSection] = useState<Section>('stations')
-  const [editingLine, setEditingLine] = useState(false)
   const [alsoRoutes, setAlsoRoutes] = useState(true)
   const [loggedIn] = useState(() => loadToken(browserStorage('localStorage')) !== null)
   const current = variants.find((variant) => variant.id === line.id) ?? line
   const header = lineHeader(line)
   const master = line.master ?? null
   const colour = lineColour(header)
-  const stops = (current.stops ?? []).filter((stop) => stop.name)
-  const entries: TagEntry[] = Object.entries(current.tags).map(([key, value]) => ({ key, value }))
-  const issues = checkTags(entries)
-  const issueCount = issues.errors.length + issues.warnings.length
-  const colourValid = resolveColour(colour).valid
   // Network and operator values the line's routes already use, offered as suggestions.
   const suggestions: TagsFormProps['suggestions'] = {
     network: [...new Set(variants.map((route) => route.tags.network).filter((value): value is string => Boolean(value)))],
@@ -80,17 +81,17 @@ export function LineView({ line, variants, onChooseVariant, onChooseStop, onBack
     }
   }
 
-  return (
-    <PanelShell
-      label={displayLineName(header)}
-      fill
-      header={
-        <PanelHeader
-          back={{ label: 'Lines', onClick: onBack }}
-          leading={<LineBadge colour={colour} reference={header.tags.ref || '?'} className="mt-0.5 min-w-7 text-[13px]" />}
-          title={displayLineName(header)}
-          subtitle={
-            <>
+  if (!routeOpen) {
+    return (
+      <PanelShell
+        label={displayLineName(header)}
+        fill
+        header={
+          <PanelHeader
+            back={{ label: 'Lines', onClick: onBack }}
+            leading={<LineBadge colour={colour} reference={header.tags.ref || '?'} className="mt-0.5 min-w-7 text-[13px]" />}
+            title={displayLineName(header)}
+            subtitle={
               <span className="ui-code">
                 {master ? (
                   <>
@@ -104,50 +105,91 @@ export function LineView({ line, variants, onChooseVariant, onChooseStop, onBack
                 )}{' '}
                 · {variants.length} route{variants.length === 1 ? '' : 's'}
               </span>
-              <span className="flex items-center gap-1">
-                <ModeIcon mode={header.tags.route ?? ''} className="flex-none" />
-                <span>{modeLabel(current)}</span>
-              </span>
+            }
+            trailing={<NetworkLogo tags={header.tags} size={24} className="mt-0.5 flex-none self-center object-contain" />}
+          />
+        }
+      >
+        <div className="px-4 pt-2 pb-3">
+          <Tabs value={lineTab} onValueChange={(value) => setLineTab(value as LineTab)}>
+            <TabsList aria-label="Line sections">
+              <TabsTrigger value="routes">
+                Routes <Badge>{variants.length}</Badge>
+              </TabsTrigger>
+              <TabsTrigger value="tags">Tags</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
+        {lineTab === 'routes' && <RouteList variants={variants} onOpen={onOpenRoute} />}
+        {lineTab === 'tags' &&
+          (master ? (
+            <MasterEditor
+              master={master}
+              routeCount={variants.length}
+              alsoRoutes={alsoRoutes}
+              onAlsoRoutesChange={setAlsoRoutes}
+              base={baseOf(master.id)}
+              loggedIn={loggedIn}
+              suggestions={suggestions}
+              onEdit={editLine}
+            />
+          ) : (
+            <PanelMessage>This line has no route_master, so it has no tags of its own.</PanelMessage>
+          ))}
+      </PanelShell>
+    )
+  }
+
+  const stops = (current.stops ?? []).filter((stop) => stop.name)
+  const entries: TagEntry[] = Object.entries(current.tags).map(([key, value]) => ({ key, value }))
+  const issues = checkTags(entries)
+  const issueCount = issues.errors.length + issues.warnings.length
+  const reverse = reverseVariant(variants, current)
+
+  return (
+    <PanelShell
+      label={directionLabel(current)}
+      fill
+      header={
+        <PanelHeader
+          back={{ label: displayLineName(header), onClick: onCloseRoute }}
+          leading={<LineBadge colour={colour} reference={header.tags.ref || '?'} className="mt-0.5 min-w-7 text-[13px]" />}
+          title={directionLabel(current)}
+          subtitle={
+            <span className="ui-code">
+              route {current.id} · {modeLabel(current)}
+            </span>
+          }
+          trailing={
+            <>
+              {reverse && (
+                <Button size="icon" variant="neutral" aria-label="Reverse direction" title="Reverse direction" onClick={() => onOpenRoute(reverse)}>
+                  <ArrowLeftRight className="size-4" aria-hidden />
+                </Button>
+              )}
+              <Button asChild size="icon" variant="ghost">
+                <a href={osmLink('relation', current.id)} target="_blank" rel="noopener noreferrer" aria-label="Open route in OSM" title="Open route in OSM">
+                  <ExternalLink className="size-4" aria-hidden />
+                </a>
+              </Button>
             </>
           }
-          trailing={<NetworkLogo tags={header.tags} size={24} className="mt-0.5 flex-none self-center object-contain" />}
         />
       }
     >
-      <LineSummary
-        colour={colour}
-        colourValid={colourValid}
-        hasMaster={master !== null}
-        editing={editingLine}
-        onToggleEdit={() => setEditingLine((open) => !open)}
-      />
-      {master && editingLine && (
-        <MasterEditor
-          master={master}
-          routeCount={variants.length}
-          alsoRoutes={alsoRoutes}
-          onAlsoRoutesChange={setAlsoRoutes}
-          base={baseOf(master.id)}
-          loggedIn={loggedIn}
-          suggestions={suggestions}
-          onEdit={editLine}
-        />
-      )}
-      <RouteSelect variants={variants} currentId={current.id} onChoose={onChooseVariant} />
       <div className="px-4 pt-2 pb-3">
-      <Tabs value={section} onValueChange={(value) => setSection(value as Section)}>
-        <TabsList aria-label="Route sections">
-          <TabsTrigger value="stations">
-            Stations <Badge>{stops.length}</Badge>
-          </TabsTrigger>
-          <TabsTrigger value="tags">Tags</TabsTrigger>
-          <TabsTrigger value="issues">
-            Issues {issueCount > 0 && <Badge variant="warning">{issueCount}</Badge>}
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
+        <Tabs value={section} onValueChange={(value) => setSection(value as Section)}>
+          <TabsList aria-label="Route sections">
+            <TabsTrigger value="stations">
+              Stations <Badge>{stops.length}</Badge>
+            </TabsTrigger>
+            <TabsTrigger value="tags">Tags</TabsTrigger>
+            <TabsTrigger value="issues">
+              Issues {issueCount > 0 && <Badge variant="warning">{issueCount}</Badge>}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
-
       {section === 'stations' && <StationsSection stops={stops} variants={variants} current={current} onChooseStop={onChooseStop} />}
       {section === 'tags' && (
         <div className="flex min-h-0 flex-1 flex-col">

@@ -58,9 +58,10 @@ export function routePaths(route: RouteSource): Point[][] {
  * The routes to draw arrows on: the selected route, then the other routes of its line on a track no route before
  * them uses. Routes on the same ways share one track, so one set of arrows serves them. Nothing when no route is selected.
  */
-export function arrowRoutes(group: readonly RouteSource[], selectedId: number | null): RouteSource[] {
+export function arrowRoutes(group: readonly RouteSource[], selectedId: number | null, onlySelected = false): RouteSource[] {
   const selected = group.find((route) => route.id === selectedId)
   if (!selected) return []
+  if (onlySelected) return [selected]
   const tracks = new Set<string>()
   const chosen: RouteSource[] = []
   for (const route of [selected, ...group.filter((other) => other !== selected)]) {

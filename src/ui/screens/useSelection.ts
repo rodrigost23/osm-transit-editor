@@ -14,6 +14,8 @@ export function useSelection(
 ) {
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [selectedStop, setSelectedStop] = useState<Stop | null>(null)
+  // Whether the selected route's own page is open. Otherwise the line's page shows, with all its routes lit.
+  const [routeOpen, setRouteOpen] = useState(false)
   // The id of the selected line, mirrored for the map's click handler. The view from when the line was opened.
   const selectedIdRef = useRef<number | null>(null)
   const savedViewRef = useRef<MapPosition | null>(null)
@@ -38,7 +40,10 @@ export function useSelection(
   const selectLine = useCallback((value: SetStateAction<number | null>) => {
     const next = typeof value === 'function' ? value(selectedIdRef.current) : value
     // Another line clears the station of the last one.
-    if (next !== selectedIdRef.current) setSelectedStop(null)
+    if (next !== selectedIdRef.current) {
+      setSelectedStop(null)
+      setRouteOpen(false)
+    }
     selectedIdRef.current = next
     setSelectedId(next)
     if (next === null && savedViewRef.current) {
@@ -84,11 +89,12 @@ export function useSelection(
   const chooseLine = (group: RouteSource[]) => {
     savedViewRef.current = viewToReturnTo(savedViewRef.current, viewRef.current())
     setSelectedStop(null)
+    setRouteOpen(false)
     selectLine(group[0].id)
     const centre = routeCentre(group[0])
     if (centre) setTarget({ ...centre, zoom: 13, id: Date.now() })
   }
 
 
-  return { selectedRoute, variants, stationList, stationIndex, selectedStop, setSelectedStop, selectLine, chooseLine, chooseStop }
+  return { selectedRoute, variants, stationList, stationIndex, selectedStop, setSelectedStop, selectLine, chooseLine, chooseStop, routeOpen, setRouteOpen }
 }

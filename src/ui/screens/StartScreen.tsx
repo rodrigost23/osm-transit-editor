@@ -77,7 +77,7 @@ export function StartScreen() {
   }, [hasPending])
 
   // The selected line, station and the effects that keep them in step with the map and the link.
-  const { selectedRoute, variants, stationList, stationIndex, selectedStop, setSelectedStop, selectLine, chooseLine, chooseStop } = useSelection(
+  const { selectedRoute, variants, stationList, stationIndex, selectedStop, setSelectedStop, selectLine, chooseLine, chooseStop, routeOpen, setRouteOpen } = useSelection(
     known,
     viewRef,
     refreshItemRef,
@@ -107,6 +107,7 @@ export function StartScreen() {
         setSelectedId={selectLine}
         selectedKey={selectedRoute ? lineKey(selectedRoute) : null}
         selectedRouteId={selectedRoute?.id ?? null}
+        focusRouteId={routeOpen ? selectedRoute?.id ?? null : null}
         hoveredKey={hoveredLine}
         setHoveredLine={setHoveredLine}
         setVisible={setVisible}
@@ -146,9 +147,15 @@ export function StartScreen() {
         <LineView
           line={selectedRoute}
           variants={variants}
-          onChooseVariant={(variant) => {
+          routeOpen={routeOpen}
+          onOpenRoute={(variant) => {
             setSelectedStop(null)
             selectLine(variant.id)
+            setRouteOpen(true)
+          }}
+          onCloseRoute={() => {
+            setSelectedStop(null)
+            setRouteOpen(false)
           }}
           onChooseStop={chooseStop}
           onBack={() => {
