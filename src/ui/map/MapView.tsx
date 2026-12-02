@@ -32,6 +32,8 @@ import { baseStyleUrl } from './base-style'
 import type { DraftView } from '@/ui/edits/useDrafts'
 import { ensurePillImage } from './station-pill'
 import { ensureDotImage } from './dot-image'
+import { ensureArrowImage } from './arrow-image'
+import { arrowRoutes, arrowsToGeoJSON } from '@/core/data/arrows'
 import { casingColour, needsCasing } from '@/ui/colour'
 import {
   emphasize,
@@ -77,6 +79,10 @@ const CASING_LAYER_ID = 'routes-casing'
 const CASING_SOURCE_ID = 'transit-routes-casing'
 const OVERVIEW_CASING_LAYER_ID = 'transit-overview-casing'
 const LAYER_ID = 'transit-routes-line'
+const ARROW_SOURCE_ID = 'transit-route-arrows-source'
+const ARROW_LAYER_ID = 'transit-route-arrows'
+// Distance between the direction arrows along a line, in CSS pixels: sparse enough to stay discreet.
+const ARROW_SPACING = 110
 // Copies of the lit lines, drawn over the dimmed ones, so a hovered or selected line is on top of them.
 const LIT_CASING_LAYER_ID = 'routes-casing-lit'
 const LIT_LAYER_ID = 'transit-routes-line-lit'
@@ -179,6 +185,8 @@ interface MapViewProps {
   setSelectedId: Dispatch<SetStateAction<number | null>>
   /** The line key of the selected line, or null. The other lines and stations are faded. */
   selectedKey: string | null
+  /** The id of the selected route, or null. Its direction gets arrows along the line. */
+  selectedRouteId: number | null
   /** The line key under the pointer in the list, or null. Lit like a line hovered on the map. */
   hoveredKey: string | null
   /** Set when the pointer moves onto or off a line on the map. */
@@ -208,6 +216,7 @@ export function MapView({
   setKnown,
   setSelectedId,
   selectedKey,
+  selectedRouteId,
   hoveredKey,
   setHoveredLine,
   setVisible,
@@ -224,6 +233,7 @@ export function MapView({
   const mapRef = useRef<maplibregl.Map | null>(null)
   // The selection and the restyling of the layers for it, which the map effect sets up once the map exists.
   const selectedKeyRef = useRef<string | null>(selectedKey)
+  const selectedRouteIdRef = useRef<number | null>(selectedRouteId)
   const hoveredKeyRef = useRef<string | null>(hoveredKey)
   const applyHighlight = useRef<() => void>(() => {})
   const retry = useRef<() => void>(() => {})
@@ -239,9 +249,10 @@ export function MapView({
 
   useEffect(() => {
     selectedKeyRef.current = selectedKey
+    selectedRouteIdRef.current = selectedRouteId
     hoveredKeyRef.current = hoveredKey
     applyHighlight.current()
-  }, [selectedKey, hoveredKey])
+  }, [selectedKey, selectedRouteId, hoveredKey])
 
   useEffect(() => {
     hiddenModesRef.current = hiddenModes
@@ -302,6 +313,25 @@ export function MapView({
       pills: map.getSource<maplibregl.GeoJSONSource>(PILL_SOURCE_ID),
       overview: map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID),
     })
+    // The direction arrows follow the selected route. They are set again only when it or the shown routes change.
+    let arrowsShown: { routes: RouteSource[]; selectedId: number | null; key: string | null } | null = null
+    const updateArrows = () => {
+      const source = map.getSource<maplibregl.GeoJSONSource>(ARROW_SOURCE_ID)
+      const selectedId = selectedRouteIdRef.current
+      const key = selectedKeyRef.current
+      if (!source) return
+      if (arrowsShown?.routes === shownRoutes && arrowsShown.selectedId === selectedId && arrowsShown.key === key) return
+      arrowsShown = { routes: shownRoutes, selectedId, key }
+      const group = key === null ? [] : shownRoutes.filter((route) => lineKey(route) === key)
+      const collection = arrowsToGeoJSON(arrowRoutes(group, selectedId))
+      source.setData({
+        type: 'FeatureCollection',
+        features: collection.features.map((feature) => ({
+          ...feature,
+          properties: { image: ensureArrowImage(map, feature.properties.colour) },
+        })),
+      })
+    }
     // Lines and stations come from the same routes, so they are set together.
     const show = (all: RouteSource[], next: RouteCollection) => {
       const { source, stops, platforms, platformAreas, pills, overview } = lookups()
@@ -312,6 +342,7 @@ export function MapView({
       map.getSource<maplibregl.GeoJSONSource>(CASING_SOURCE_ID)?.setData(withCasing(routesToGeoJSON(unsharedRoutes(routes))))
       overview?.setData(withCasing(overviewLines(map, routes)))
       shownRoutes = routes
+      updateArrows()
       stops?.setData(stopsWithImages(map, stopsToGeoJSON(routes)))
       platforms?.setData(platformsToGeoJSON(routes))
       platformAreas?.setData(platformAreasToGeoJSON(routes))
@@ -479,6 +510,7 @@ export function MapView({
     applyHighlight.current = () => {
       // The layers exist once the style has loaded; until then there is nothing to restyle.
       if (!map.getLayer(LAYER_ID)) return
+      updateArrows()
       const highlight: Highlight = {
         selectedKey: selectedKeyRef.current,
         hoverLines: [...new Set([...(hoveredKeyRef.current ? [hoveredKeyRef.current] : []), ...hoverStationLines])],
@@ -555,6 +587,7 @@ export function MapView({
         paint: { 'line-color': ['get', 'colour'], 'line-width': 3, 'line-offset': ['get', 'offset'] },
       })
       map.addSource(STOP_SOURCE_ID, { type: 'geojson', data: emptyPoints })
+      map.addSource(ARROW_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
       map.addSource(PLATFORM_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
       map.addSource(PLATFORM_AREA_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
       map.addSource(PILL_SOURCE_ID, { type: 'geojson', data: emptyPoints })
@@ -582,6 +615,21 @@ export function MapView({
       map.addLayer({ id: LIT_OVERVIEW_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': 3 } })
       map.addLayer({ id: LIT_CASING_LAYER_ID, type: 'line', source: CASING_SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 6 } })
       map.addLayer({ id: LIT_LAYER_ID, type: 'line', source: SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': 4 } })
+      // Direction arrows of the selected route, drawn along its line on top of the lines.
+      map.addLayer({
+        id: ARROW_LAYER_ID,
+        type: 'symbol',
+        source: ARROW_SOURCE_ID,
+        minzoom: config.minLineZoom,
+        layout: {
+          'symbol-placement': 'line',
+          'symbol-spacing': ARROW_SPACING,
+          'icon-image': ['get', 'image'],
+          'icon-rotation-alignment': 'map',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+      })
       // Platforms sit under the lines and stations, from STOP_MIN_ZOOM on: areas as a fill with an
       // outline, and platforms mapped as open ways as a dashed line beside the track.
       map.addLayer({

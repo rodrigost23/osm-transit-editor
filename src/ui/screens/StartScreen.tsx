@@ -106,6 +106,7 @@ export function StartScreen() {
         setKnown={setKnown}
         setSelectedId={selectLine}
         selectedKey={selectedRoute ? lineKey(selectedRoute) : null}
+        selectedRouteId={selectedRoute?.id ?? null}
         hoveredKey={hoveredLine}
         setHoveredLine={setHoveredLine}
         setVisible={setVisible}
