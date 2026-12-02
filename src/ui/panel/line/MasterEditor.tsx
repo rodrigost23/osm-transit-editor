@@ -19,7 +19,7 @@ export interface MasterEditorProps {
 /** The Edit line form: the route_master's tags, with the option to apply shared tags to every route. */
 export function MasterEditor({ master, routeCount, alsoRoutes, onAlsoRoutesChange, base, loggedIn, suggestions, onEdit }: MasterEditorProps) {
   return (
-    <div className="max-h-64 min-h-0 overflow-y-auto border-b border-border-subtle">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto border-b border-border-subtle">
       <Label className="flex items-center gap-2 px-4 pt-3 text-[12px] font-normal text-ink-muted">
         <Checkbox checked={alsoRoutes} onCheckedChange={(checked) => onAlsoRoutesChange(checked === true)} />
         Also apply to the {routeCount} route{routeCount === 1 ? '' : 's'}

@@ -85,7 +85,7 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
     return (
       <PanelShell
         label={displayLineName(header)}
-        fill
+        fill={lineTab === 'tags'}
         header={
           <PanelHeader
             back={{ label: 'Lines', onClick: onBack }}
@@ -123,6 +123,7 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
         {lineTab === 'routes' && <RouteList variants={variants} onOpen={onOpenRoute} />}
         {lineTab === 'tags' &&
           (master ? (
+            <div className="flex min-h-0 flex-1 flex-col">
             <MasterEditor
               master={master}
               routeCount={variants.length}
@@ -133,6 +134,7 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
               suggestions={suggestions}
               onEdit={editLine}
             />
+            </div>
           ) : (
             <PanelMessage>This line has no route_master, so it has no tags of its own.</PanelMessage>
           ))}
