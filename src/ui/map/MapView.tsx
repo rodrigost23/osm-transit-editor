@@ -21,7 +21,7 @@ import {
   type RouteSource,
 } from '@/core/data/geojson'
 import { IndexedDbStore } from '@/core/data/idb-store'
-import { lineKey, routesInView } from '@/core/data/lines'
+import { groupLines, lineKey, routesInView } from '@/core/data/lines'
 import { revalidateLogos } from '@/core/data/logos'
 import { describeError, RouteLoader } from '@/core/data/route-loader'
 import { LayeredStore, MemoryStore } from '@/core/data/store'
@@ -33,7 +33,7 @@ import type { DraftView } from '@/ui/edits/useDrafts'
 import { ensurePillImage } from './station-pill'
 import { ensureDotImage } from './dot-image'
 import { ensureArrowImage } from './arrow-image'
-import { arrowRoutes, arrowsToGeoJSON } from '@/core/data/arrows'
+import { arrowRoutes, arrowsToGeoJSON, unselectedArrowRoutes } from '@/core/data/arrows'
 import { casingColour, needsCasing } from '@/ui/colour'
 import {
   emphasize,
@@ -81,8 +81,8 @@ const OVERVIEW_CASING_LAYER_ID = 'transit-overview-casing'
 const LAYER_ID = 'transit-routes-line'
 const ARROW_SOURCE_ID = 'transit-route-arrows-source'
 const ARROW_LAYER_ID = 'transit-route-arrows'
-// Distance between the direction arrows along a line, in CSS pixels: sparse enough to stay discreet.
-const ARROW_SPACING = 110
+// Distance between the direction arrows along a line, in CSS pixels.
+const ARROW_SPACING = 36
 // Copies of the lit lines, drawn over the dimmed ones, so a hovered or selected line is on top of them.
 const LIT_CASING_LAYER_ID = 'routes-casing-lit'
 const LIT_LAYER_ID = 'transit-routes-line-lit'
@@ -322,8 +322,12 @@ export function MapView({
       if (!source) return
       if (arrowsShown?.routes === shownRoutes && arrowsShown.selectedId === selectedId && arrowsShown.key === key) return
       arrowsShown = { routes: shownRoutes, selectedId, key }
-      const group = key === null ? [] : shownRoutes.filter((route) => lineKey(route) === key)
-      const collection = arrowsToGeoJSON(arrowRoutes(group, selectedId))
+      // With a line selected, its direction gets arrows. Without one, every line shows arrows where its routes split.
+      const routes =
+        key === null
+          ? groupLines(shownRoutes).flatMap(unselectedArrowRoutes)
+          : arrowRoutes(shownRoutes.filter((route) => lineKey(route) === key), selectedId)
+      const collection = arrowsToGeoJSON(routes)
       source.setData({
         type: 'FeatureCollection',
         features: collection.features.map((feature) => ({
@@ -625,6 +629,7 @@ export function MapView({
           'symbol-placement': 'line',
           'symbol-spacing': ARROW_SPACING,
           'icon-image': ['get', 'image'],
+          'icon-size': 0.5,
           'icon-rotation-alignment': 'map',
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,

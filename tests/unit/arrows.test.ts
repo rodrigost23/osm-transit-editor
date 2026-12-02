@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { arrowRoutes, arrowsToGeoJSON, routePaths } from '@/core/data/arrows'
+import { arrowRoutes, arrowsToGeoJSON, routePaths, unselectedArrowRoutes } from '@/core/data/arrows'
 import type { RouteSource } from '@/core/data/geojson'
 
 function route(id: number, ways: number[], lines: [number, number][][]): RouteSource {
@@ -51,6 +51,13 @@ describe('arrowRoutes', () => {
 
   it('draws nothing when no route of the line is selected', () => {
     expect(arrowRoutes([outbound, otherPath], null)).toEqual([])
+  })
+
+  it('keeps only the ways no other route of the line uses, when nothing is selected', () => {
+    const a = route(1, [10, 11], [[[0, 0], [1, 0]], [[1, 0], [2, 0]]])
+    const b = route(2, [11, 12], [[[1, 0], [2, 0]], [[2, 0], [3, 0]]])
+    expect(unselectedArrowRoutes([a, b]).map((r) => r.ways)).toEqual([[10], [12]])
+    expect(unselectedArrowRoutes([a])).toEqual([])
   })
 
   it('draws the selected route first, and skips routes on the same ways', () => {

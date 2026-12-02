@@ -2,7 +2,7 @@ import type * as maplibregl from 'maplibre-gl'
 import { contrastText } from '@/core/data/geojson'
 
 const PIXEL_RATIO = 2
-// A small chevron pointing right, 20 CSS pixels across, drawn in the contrast colour of the line it sits on.
+// A chevron pointing right, drawn in the contrast colour of the line it sits on. Shown at half size on the map.
 const SIZE = 20
 
 /** Adds the arrow for a line of the given colour to the map, once. The arrow follows the line it is placed on. */

@@ -72,6 +72,22 @@ export function arrowRoutes(group: readonly RouteSource[], selectedId: number | 
   return chosen
 }
 
+/**
+ * Without a selection, arrows show only where the routes of a line run on their own ways: the parts of each
+ * route that no other route of the line uses. Shared stretches get none. Needs the ways of the routes.
+ */
+export function unselectedArrowRoutes(group: readonly RouteSource[]): RouteSource[] {
+  if (group.length < 2) return []
+  return group.flatMap((route) => {
+    if (!route.ways) return []
+    const others = new Set(group.filter((other) => other !== route).flatMap((other) => other.ways ?? []))
+    const keep = route.ways.map((way) => !others.has(way))
+    const lines = route.lines.filter((_, at) => keep[at])
+    const ways = route.ways.filter((_, at) => keep[at])
+    return lines.length > 0 ? [{ ...route, lines, ways }] : []
+  })
+}
+
 /** One line per continuous path of each route, in the route's direction, with the colour of the route. */
 export function arrowsToGeoJSON(routes: readonly RouteSource[]): ArrowCollection {
   return {
