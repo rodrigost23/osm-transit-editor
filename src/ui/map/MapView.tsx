@@ -532,9 +532,9 @@ export function MapView({
       const stationOpacity = opacityFor(highlight, litStations(highlight), selectedKey === null ? null : ['in', selectedKey, ['get', 'lines']])
       const stationMatch = hoveredStationMatch(highlight)
       map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-opacity', lineOpacity)
-      map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-width', ['get', 'width'])
+      map.setPaintProperty(OVERVIEW_LAYER_ID, 'line-width', 3)
       map.setPaintProperty(OVERVIEW_CASING_LAYER_ID, 'line-opacity', lineOpacity)
-      map.setPaintProperty(OVERVIEW_CASING_LAYER_ID, 'line-width', ['+', ['get', 'width'], 1])
+      map.setPaintProperty(OVERVIEW_CASING_LAYER_ID, 'line-width', 4)
       map.setPaintProperty(CASING_LAYER_ID, 'line-opacity', lineOpacity)
       map.setPaintProperty(CASING_LAYER_ID, 'line-width', lineWidth(4, 2))
       map.setPaintProperty(LAYER_ID, 'line-opacity', lineOpacity)
@@ -596,7 +596,7 @@ export function MapView({
         maxzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         filter: ['get', 'hasCasing'],
-        paint: { 'line-color': ['get', 'casing'], 'line-width': ['+', ['get', 'width'], 1] },
+        paint: { 'line-color': ['get', 'casing'], 'line-width': 4, 'line-offset': ['get', 'offset'] },
       })
       map.addLayer({
         id: OVERVIEW_LAYER_ID,
@@ -605,7 +605,7 @@ export function MapView({
         minzoom: config.lineVisibleZoom,
         maxzoom: config.minLineZoom,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': ['get', 'colour'], 'line-width': ['get', 'width'] },
+        paint: { 'line-color': ['get', 'colour'], 'line-width': 3, 'line-offset': ['get', 'offset'] },
       })
       map.addSource(STOP_SOURCE_ID, { type: 'geojson', data: emptyPoints })
       map.addSource(ARROW_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
@@ -632,8 +632,8 @@ export function MapView({
       })
       // Lit lines on top: the same lines again, filtered to the selected and hovered ones, at full opacity.
       const noneLit: maplibregl.FilterSpecification = ['==', 1, 0]
-      map.addLayer({ id: LIT_OVERVIEW_CASING_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': ['+', ['get', 'width'], 1] } })
-      map.addLayer({ id: LIT_OVERVIEW_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': ['get', 'width'] } })
+      map.addLayer({ id: LIT_OVERVIEW_CASING_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 4, 'line-offset': ['get', 'offset'] } })
+      map.addLayer({ id: LIT_OVERVIEW_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': 3, 'line-offset': ['get', 'offset'] } })
       map.addLayer({ id: LIT_CASING_LAYER_ID, type: 'line', source: CASING_SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 6 } })
       map.addLayer({ id: LIT_LAYER_ID, type: 'line', source: SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': 4 } })
       // Direction arrows of the selected route, drawn along its line on top of the lines.

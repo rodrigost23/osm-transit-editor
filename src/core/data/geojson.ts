@@ -1,7 +1,7 @@
 import { resolveColour } from './colour'
 import { groupLines, lineKey } from './lines'
-import { offsetCoordinates, smoothOffsets } from './lanes'
-import { laneLayout, type Run } from './parallel'
+import { profileParts, smoothOffsets } from './lanes'
+import { laneProfiles, type Run } from './parallel'
 
 /** A station or platform of a route, as one point. */
 export interface Stop {
@@ -294,8 +294,6 @@ export interface OverviewFeature {
   properties: RouteProperties & {
     /** Screen offset, in pixels, of the lane the line runs in on its track: 0 when the line is alone there. */
     offset: number
-    /** The width, in screen pixels, the line is drawn at: thinner where many lines share a track. */
-    width: number
   }
 }
 
@@ -414,7 +412,7 @@ export function linesToGeoJSON(routes: readonly RouteSource[], zoom = 12): Overv
   }
   const runs: Run[] = parts.map((part) => ({ line: lineKey(part.first), colour: part.colour, coordinates: part.coordinates }))
   // The offset of each piece along its length, to the right of its own direction.
-  const { offsets: profiles, widths } = laneLayout(runs, zoom)
+  const profiles = laneProfiles(runs, zoom)
   // Where two pieces of a line meet, each looks at the lane the other is in, so the line changes lane
   // smoothly across the joint instead of jumping. A piece drawn the other way round at the joint has its
   // right on the other side, so its offset is turned over.
@@ -443,35 +441,20 @@ export function linesToGeoJSON(routes: readonly RouteSource[], zoom = 12): Overv
       beyond(index, part.coordinates[0], profile[0], true),
       beyond(index, last, profile[profile.length - 1], false),
     )
-    const width = smoothOffsets(widths[index], widths[index][0], widths[index][widths[index].length - 1]).map((value) => Math.round(value * 2) / 2)
-    const line = offsetCoordinates(part.coordinates, zoom, smooth, width.some((value) => value !== width[0]))
-    // One feature for each stretch drawn at one width; neighbouring stretches share their end point.
-    if (width.every((value) => value === width[0])) {
-      return [{ type: 'Feature' as const, geometry: { type: 'LineString' as const, coordinates: line }, properties: { relationId: first.id, lineKey: lineKey(first), ref: first.tags.ref ?? '', name: first.tags.name ?? '', operator: first.tags.operator ?? '', colour: part.colour, colourValid: part.valid, offset: 0, width: width[0] } }]
-    }
-    const pieces: OverviewFeature[] = []
-    let start = 0
-    for (let at = 1; at <= width.length; at++) {
-      if (at < width.length && width[at] === width[start]) continue
-      const from = Math.max(0, start - (start === 0 ? 0 : 1))
-      pieces.push({
-        type: 'Feature' as const,
-        geometry: { type: 'LineString' as const, coordinates: line.slice(from, at) },
-        properties: {
-          relationId: first.id,
-          lineKey: lineKey(first),
-          ref: first.tags.ref ?? '',
-          name: first.tags.name ?? '',
-          operator: first.tags.operator ?? '',
-          colour: part.colour,
-          colourValid: part.valid,
-          offset: 0,
-          width: width[start],
-        },
-      })
-      start = at
-    }
-    return pieces.filter((piece) => piece.geometry.coordinates.length >= 2)
+    return profileParts(part.coordinates, zoom, smooth).map((piece) => ({
+      type: 'Feature' as const,
+      geometry: { type: 'LineString' as const, coordinates: piece.coordinates },
+      properties: {
+        relationId: first.id,
+        lineKey: lineKey(first),
+        ref: first.tags.ref ?? '',
+        name: first.tags.name ?? '',
+        operator: first.tags.operator ?? '',
+        colour: part.colour,
+        colourValid: part.valid,
+        offset: piece.offset,
+      },
+    }))
   })
   return { type: 'FeatureCollection', features }
 }

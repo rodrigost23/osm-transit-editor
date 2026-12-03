@@ -6,6 +6,8 @@ const MAX_ANGLE = 15
 export const SAMPLE_STEP = 6
 const MAX_LATITUDE = 85
 const COS_PARALLEL = Math.cos((MAX_ANGLE * Math.PI) / 180)
+/** How far along a track, in pixels, the lines of one corridor are looked for from a sample. */
+const WINDOW = 12
 /** Runs whose real positions across a corridor differ by less than this, in pixels, count as one track. */
 const SAME_TRACK = 1.5
 /** Spacing between the lanes of lines running along one track, in screen pixels: the width of an overview line. */
@@ -34,54 +36,24 @@ export function toPixels([lon, lat]: [number, number], zoom: number): [number, n
   return [((lon + 180) / 360) * size, (1 - Math.log(Math.tan(phi) + 1 / Math.cos(phi)) / Math.PI) * (size / 2)]
 }
 
-/** The [lon, lat] of a position in pixels at a zoom, the inverse of toPixels. */
-export function fromPixels([x, y]: [number, number], zoom: number): [number, number] {
-  const size = 512 * 2 ** zoom
-  return [(x / size) * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / size))) * 180) / Math.PI]
-}
-
 /** The screen offset, in pixels, of lane `index` out of `count` lanes, centred on the track. */
-export function laneOffset(index: number, count: number, spacing = LANE_SPACING): number {
-  return (index - (count - 1) / 2) * spacing
+export function laneOffset(index: number, count: number): number {
+  return (index - (count - 1) / 2) * LANE_SPACING
 }
-
-/** The widest a bundle of lines along one track is drawn, in screen pixels. */
-const MAX_BUNDLE = 10
-
-/**
- * The width of a line, and the spacing of the lanes, where `count` lines run along one track at a zoom: thinner
- * the further out the map is, and thinner where many lines share the track so they fit in MAX_BUNDLE.
- */
-export function laneWidth(zoom: number, count: number): number {
-  const byZoom = Math.max(1.5, Math.min(LANE_SPACING, 1.5 + (zoom - 10) * 0.5))
-  return Math.round(Math.max(1, Math.min(byZoom, MAX_BUNDLE / Math.max(1, count))) * 2) / 2
-}
-
-/** How many samples either side of a sample the lines of a stretch are counted over, so the lanes do not flicker. */
-const REACH = 3
-/** How many samples either side the centre of the lines on a spine is averaged over. */
-const SMOOTH = 5
-/** The direction runs are oriented by: east, a little south. */
-const REFERENCE = [Math.cos(0.35), Math.sin(0.35)]
 
 /**
  * The offset, in screen pixels, of each run at samples spread evenly along it, one every SAMPLE_STEP pixels
  * or so, at a zoom: sample k of N lies at k / (N - 1) of the run's length. Offsets are to the right of the
  * run's own direction, as the map draws them.
  *
- * The runs that lie side by side are drawn along one made-up line, the spine: the longest run of a place is
- * the spine, and every other run that stays within MERGE_DISTANCE pixels of it and points the same way (either
- * way along it) is drawn on it. A line is drawn on its lane, LANE_SPACING pixels from its neighbours' and
- * centred on where the lines really lie across the spine. The lanes of a stretch of the spine are ordered once,
- * from where the lines really lie across it, so lines keep their order along the whole stretch.
- * A run alone has offset 0.
+ * Where runs of different lines pass within MERGE_DISTANCE pixels of each other and point the same way, they
+ * run along one corridor: the lines of a corridor are those linked by a chain of such runs, along a short
+ * stretch of it. A corridor stretch has its lines in lanes LANE_SPACING apart, centred on the corridor. The
+ * order of the lanes is decided once for the stretch, from where the lines really lie across it (so separately
+ * mapped tracks keep their order), then by line. Each line is moved from where it really lies to its lane, so
+ * tracks mapped apart are drawn together. A run alone has offset 0.
  */
 export function laneProfiles(runs: readonly Run[], zoom: number): number[][] {
-  return laneLayout(runs, zoom).offsets
-}
-
-/** The offsets of laneProfiles, and the width each run is drawn at, at the same samples. */
-export function laneLayout(runs: readonly Run[], zoom: number): { offsets: number[][]; widths: number[][] } {
   const samples: Sample[] = []
   const indices: number[][] = runs.map(() => [])
   runs.forEach((run, index) => {
@@ -111,150 +83,146 @@ export function laneLayout(runs: readonly Run[], zoom: number): { offsets: numbe
     }
   })
 
-  // Each line gets a number in the order of the line names, which breaks ties between lines in one lane order.
+  const cells = new Map<string, number[]>()
+  const cellOf = (sample: Sample): [number, number] => [Math.floor(sample.x / MERGE_DISTANCE), Math.floor(sample.y / MERGE_DISTANCE)]
+  samples.forEach((sample, index) => {
+    const [cx, cy] = cellOf(sample)
+    const key = `${cx},${cy}`
+    const cell = cells.get(key)
+    if (cell) cell.push(index)
+    else cells.set(key, [index])
+  })
+  // Each line gets a number in the order of the line names, which breaks ties between lines that part the same way.
   const names = [...new Set(runs.map((run) => run.line))].sort()
   const lineOf = runs.map((run) => names.indexOf(run.line))
-
-  // The spine is grown run by run, the longest first: a sample within MERGE_DISTANCE of a spine sample of another
-  // run, pointing the same way, belongs to it; any other sample starts a spine of its own.
-  const cells = new Map<string, number[]>()
-  const cellOf = (x: number, y: number): [number, number] => [Math.floor(x / MERGE_DISTANCE), Math.floor(y / MERGE_DISTANCE)]
-  // Which way a run counts as pointing along its track, so lines running one way or the other order their lanes alike:
-  // the way it mostly points to the east (a little to the south, so no track is exactly across it).
-  const sign = runs.map((_, run) => (indices[run].reduce((total, index) => total + samples[index].ux * REFERENCE[0] + samples[index].uy * REFERENCE[1], 0) >= 0 ? 1 : -1))
-  const axis = (index: number): [number, number] => [sign[samples[index].run] * samples[index].ux, sign[samples[index].run] * samples[index].uy]
-  const spineOf = new Array<number>(samples.length).fill(-1)
-  const across = new Array<number>(samples.length).fill(0)
-  const order = runs.map((_, index) => index).sort((a, b) => indices[b].length - indices[a].length || a - b)
-  for (const run of order) {
-    for (const index of indices[run]) {
-      const sample = samples[index]
-      if (sample.ux === 0 && sample.uy === 0) { spineOf[index] = index; continue }
-      const [cx, cy] = cellOf(sample.x, sample.y)
-      let best = -1
-      let bestDistance = 2 * MERGE_DISTANCE
-      for (let dx = -1; dx <= 1; dx++) {
-        for (let dy = -1; dy <= 1; dy++) {
-          for (const other of cells.get(`${cx + dx},${cy + dy}`) ?? []) {
-            const spine = samples[other]
-            if (spine.run === run) continue
-            if (Math.abs(spine.ux * sample.ux + spine.uy * sample.uy) < COS_PARALLEL) continue
-            const distance = Math.hypot(spine.x - sample.x, spine.y - sample.y)
-            if (distance < bestDistance) [best, bestDistance] = [other, distance]
-          }
+  // For each sample, the nearest sample of each other line within MERGE_DISTANCE, pointing the same way.
+  const near: Map<number, { index: number; distance: number }>[] = samples.map((sample, index) => {
+    const [cx, cy] = cellOf(sample)
+    const result = new Map<number, { index: number; distance: number }>()
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (const otherIndex of cells.get(`${cx + dx},${cy + dy}`) ?? []) {
+          const other = samples[otherIndex]
+          if (lineOf[other.run] === lineOf[samples[index].run]) continue
+          const distance = Math.hypot(other.x - sample.x, other.y - sample.y)
+          if (distance > MERGE_DISTANCE) continue
+          if (Math.abs(other.ux * sample.ux + other.uy * sample.uy) < COS_PARALLEL) continue
+          const best = result.get(lineOf[other.run])
+          if (!best || distance < best.distance) result.set(lineOf[other.run], { index: otherIndex, distance })
         }
       }
-      if (best >= 0) {
-        spineOf[index] = best
-        const spine = samples[best]
-        const [ax, ay] = axis(best)
-        across[index] = (sample.x - spine.x) * -ay + (sample.y - spine.y) * ax
-      } else {
-        spineOf[index] = index
-        const key = `${cx},${cy}`
-        cells.set(key, [...(cells.get(key) ?? []), index])
-      }
     }
-  }
+    return result
+  })
 
-  // The samples drawn on each spine sample, and where each spine sample lies in its run.
-  const onSpine = new Map<number, number[]>()
-  samples.forEach((_, index) => onSpine.set(spineOf[index], [...(onSpine.get(spineOf[index]) ?? []), index]))
-  const position = new Map<number, number>()
-  indices.forEach((run) => run.forEach((index, k) => position.set(index, k)))
-  const linesAt = (spine: number): Set<number> => new Set((onSpine.get(spine) ?? []).map((index) => lineOf[samples[index].run]))
-  // The lines of the stretch a spine sample is in: those on the spine samples within REACH of it along its run.
-  const keyOf = new Map<number, string>()
-  const stretchLines = (spine: number): number[] => {
-    const run = indices[samples[spine].run]
-    const at = position.get(spine)!
-    const lines = new Set<number>()
-    for (let k = Math.max(0, at - REACH); k <= Math.min(run.length - 1, at + REACH); k++) {
-      if (spineOf[run[k]] === run[k]) for (const line of linesAt(run[k])) lines.add(line)
+  // The lines on the corridor at each sample, found along the chain of near samples within WINDOW of it, and the
+  // nearest sample of each of them: the positions the corridor's centre is taken from.
+  const peers: number[][] = []
+  const keys: string[] = []
+  samples.forEach((sample, index) => {
+    const nearest = new Map<number, { index: number; distance: number }>([[lineOf[sample.run], { index, distance: 0 }]])
+    const seen = new Set([index])
+    const pending = [index]
+    while (pending.length > 0) {
+      const current = pending.pop()!
+      for (const { index: otherIndex } of near[current].values()) {
+        if (seen.has(otherIndex)) continue
+        const other = samples[otherIndex]
+        if (Math.abs((other.x - sample.x) * sample.ux + (other.y - sample.y) * sample.uy) > WINDOW) continue
+        seen.add(otherIndex)
+        pending.push(otherIndex)
+        const distance = Math.hypot(other.x - sample.x, other.y - sample.y)
+        const best = nearest.get(lineOf[other.run])
+        if (!best || distance < best.distance) nearest.set(lineOf[other.run], { index: otherIndex, distance })
+      }
     }
-    return [...lines].sort((a, b) => a - b)
-  }
-  for (const spine of new Set(spineOf)) keyOf.set(spine, stretchLines(spine).join(','))
+    const lines = [...nearest.keys()].sort((x, y) => x - y)
+    keys.push(lines.length > 1 ? lines.join(',') : '')
+    peers.push(lines.map((line) => nearest.get(line)!.index))
+  })
 
-  // Lanes: a stretch is a run of spine samples with the same lines; its lines are ordered by where they really lie
-  // across the spine, lines less than SAME_TRACK apart count as one track and go by line number.
-  const lane = new Map<number, Map<number, number>>()
-  const count = new Map<number, number>()
-  for (const run of indices) {
-    let k = 0
-    while (k < run.length) {
-      if (spineOf[run[k]] !== run[k]) { k++; continue }
-      const key = keyOf.get(run[k])!
-      let end = k
-      while (end + 1 < run.length && (spineOf[run[end + 1]] !== run[end + 1] || keyOf.get(run[end + 1]) === key)) end++
-      const sums = new Map<number, { sum: number; n: number }>()
-      for (let at = k; at <= end; at++) {
-        if (spineOf[run[at]] !== run[at]) continue
-        for (const index of onSpine.get(run[at]) ?? []) {
-          const entry = sums.get(lineOf[samples[index].run]) ?? { sum: 0, n: 0 }
-          entry.sum += across[index]
-          entry.n++
-          sums.set(lineOf[samples[index].run], entry)
-        }
+  // A stretch of a run with the same lines on it is a piece of a corridor; pieces of different runs that touch
+  // and have the same lines are one corridor stretch.
+  const pieceOf = new Array<number>(samples.length).fill(-1)
+  const pieces: { run: number; from: number; to: number; key: string }[] = []
+  indices.forEach((run, runIndex) => {
+    let start = 0
+    for (let k = 1; k <= run.length; k++) {
+      if (k < run.length && keys[run[k]] === keys[run[start]]) continue
+      if (keys[run[start]] !== '') {
+        for (let at = start; at < k; at++) pieceOf[run[at]] = pieces.length
+        pieces.push({ run: runIndex, from: start, to: k - 1, key: keys[run[start]] })
       }
-      const items = stretchLines(run[k]).map((line) => ({ line, real: sums.has(line) ? sums.get(line)!.sum / sums.get(line)!.n : 0 }))
-      items.sort((a, b) => a.real - b.real)
-      const tracks: (typeof items)[] = []
-      for (const item of items) {
-        const last = tracks.at(-1)
-        if (last && item.real - last[last.length - 1].real < SAME_TRACK) last.push(item)
-        else tracks.push([item])
-      }
-      const rank = new Map(tracks.flatMap((track) => track.sort((a, b) => a.line - b.line)).map((item, at) => [item.line, at]))
-      for (let at = k; at <= end; at++) {
-        if (spineOf[run[at]] !== run[at]) continue
-        lane.set(run[at], rank)
-        count.set(run[at], items.length)
-      }
-      k = end + 1
+      start = k
     }
+  })
+  const parent = pieces.map((_, index) => index)
+  const root = (index: number): number => {
+    while (parent[index] !== index) index = parent[index] = parent[parent[index]]
+    return index
   }
+  samples.forEach((_, index) => {
+    if (pieceOf[index] < 0) return
+    for (const { index: other } of near[index].values()) {
+      if (pieceOf[other] >= 0 && keys[other] === keys[index]) parent[root(pieceOf[index])] = root(pieceOf[other])
+    }
+  })
+  const corridors = new Map<number, number[]>()
+  pieces.forEach((_, index) => corridors.set(root(index), [...(corridors.get(root(index)) ?? []), index]))
 
-  // Where the lines of a spine sample really lie across it, on average, smoothed along the spine so the lanes follow
-  // the bundle of tracks without stepping where a line joins or leaves.
-  const centre = new Map<number, number>()
-  for (const spine of new Set(spineOf)) {
-    const perLine = new Map<number, { sum: number; n: number }>()
-    for (const index of onSpine.get(spine) ?? []) {
-      const entry = perLine.get(lineOf[samples[index].run]) ?? { sum: 0, n: 0 }
-      entry.sum += across[index]
-      entry.n++
-      perLine.set(lineOf[samples[index].run], entry)
+  const profiles = indices.map((run) => run.map(() => 0))
+  for (const ids of corridors.values()) {
+    const lines = pieces[ids[0]].key.split(',').map(Number)
+    // The direction of the corridor, as the runs run mostly west to east (or north to south), and its right-hand side.
+    let dx = 0
+    let dy = 0
+    for (const id of ids) {
+      const { run, from, to } = pieces[id]
+      for (let k = from; k <= to; k++) {
+        const { ux, uy } = samples[indices[run][k]]
+        const flip = ux > 0 || (ux === 0 && uy >= 0) ? 1 : -1
+        dx += flip * ux
+        dy += flip * uy
+      }
     }
-    centre.set(spine, [...perLine.values()].reduce((total, entry) => total + entry.sum / entry.n, 0) / perLine.size)
-  }
-  for (const run of indices) {
-    const own = run.filter((index) => spineOf[index] === index)
-    const raw = own.map((index) => centre.get(index)!)
-    own.forEach((index, at) => {
+    const norm = Math.hypot(dx, dy)
+    ;[dx, dy] = norm === 0 ? [1, 0] : [dx / norm, dy / norm]
+    const [nx, ny] = [-dy, dx]
+    const across = (index: number) => samples[index].x * nx + samples[index].y * ny
+    // How far to the right of the corridor's centre each sample really lies.
+    const delta = new Map<number, number>()
+    const really = new Map<number, number[]>()
+    for (const id of ids) {
+      const { run, from, to } = pieces[id]
+      const line = lineOf[run]
       let sum = 0
-      let n = 0
-      for (let k = Math.max(0, at - SMOOTH); k <= Math.min(own.length - 1, at + SMOOTH); k++) [sum, n] = [sum + raw[k], n + 1]
-      centre.set(index, sum / n)
-    })
+      for (let k = from; k <= to; k++) {
+        const index = indices[run][k]
+        const centre = peers[index].reduce((total, peer) => total + across(peer), 0) / peers[index].length
+        delta.set(index, across(index) - centre)
+        sum += across(index) - centre
+      }
+      really.set(line, [...(really.get(line) ?? []), sum / (to - from + 1)])
+    }
+    const mean = (values: number[]) => values.reduce((total, value) => total + value, 0) / values.length
+    const order = lines.map((line) => ({ line, real: mean(really.get(line) ?? [0]) }))
+    order.sort((a, b) => a.real - b.real)
+    const tracks: (typeof order)[] = []
+    for (const item of order) {
+      const last = tracks.at(-1)
+      if (last && item.real - last[last.length - 1].real < SAME_TRACK) last.push(item)
+      else tracks.push([item])
+    }
+    const rank = new Map(tracks.flatMap((track) => track.sort((a, b) => a.line - b.line)).map((item, at) => [item.line, at]))
+    for (const id of ids) {
+      const { run, from, to } = pieces[id]
+      for (let k = from; k <= to; k++) {
+        const index = indices[run][k]
+        const offset = (laneOffset(rank.get(lineOf[run])!, lines.length) - delta.get(index)!)
+        // Offsets are to the right of the run's own direction, so a run drawn against the corridor's flips.
+        profiles[run][k] = (samples[index].ux * dx + samples[index].uy * dy >= 0 ? offset : -offset) + 0
+      }
+    }
   }
-  const widthAt = (index: number) => {
-    const spine = spineOf[index]
-    return laneWidth(zoom, lane.has(spine) ? count.get(spine)! : 1)
-  }
-  const widths = indices.map((run) => run.map(widthAt))
-  const offsets = indices.map((run) =>
-    run.map((index) => {
-      const spine = spineOf[index]
-      const sample = samples[index]
-      const ranks = lane.get(spine)
-      if (!ranks || count.get(spine)! < 2 || (sample.ux === 0 && sample.uy === 0)) return 0
-      const target = centre.get(spine)! + laneOffset(ranks.get(lineOf[sample.run]) ?? 0, count.get(spine)!, widthAt(index))
-      // The move is across the spine; offsets are to the right of the run's own direction.
-      const [ax, ay] = axis(spine)
-      const along = -ay * -sample.uy + ax * sample.ux
-      return (target - across[index]) * along + 0
-    }),
-  )
-  return { offsets, widths }
+  return profiles
 }

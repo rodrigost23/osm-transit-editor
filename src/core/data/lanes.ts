@@ -1,4 +1,4 @@
-import { SAMPLE_STEP, fromPixels, toPixels } from './parallel'
+import { SAMPLE_STEP, toPixels } from './parallel'
 
 /** How far, in screen pixels, a line takes to move from one lane to another. */
 export const RAMP_LENGTH = 36
@@ -69,32 +69,4 @@ export function profileParts(coordinates: [number, number][], zoom: number, offs
     start = sample
   }
   return parts
-}
-
-/**
- * A line moved sideways by its offsets: the offsets are spread evenly along it, as the samples of laneProfiles
- * are, and each sample moves to the right of the line's direction there. The result is one continuous line.
- * A line with no offset is returned as it is, unless it is asked to be resampled to one point for each offset.
- */
-export function offsetCoordinates(coordinates: [number, number][], zoom: number, offsets: readonly number[], resample = false): [number, number][] {
-  if (!resample && offsets.every((offset) => Math.abs(offset) < 1e-6)) return coordinates
-  const points = coordinates.map((point) => toPixels(point, zoom))
-  const cumulative = [0]
-  for (let at = 1; at < points.length; at++) {
-    cumulative.push(cumulative[at - 1] + Math.hypot(points[at][0] - points[at - 1][0], points[at][1] - points[at - 1][1]))
-  }
-  const total = cumulative[cumulative.length - 1]
-  const result: [number, number][] = []
-  let segment = 1
-  offsets.forEach((offset, k) => {
-    const distance = (total * k) / (offsets.length - 1)
-    while (segment < points.length - 1 && cumulative[segment] < distance) segment++
-    const [ax, ay] = points[segment - 1]
-    const [bx, by] = points[segment]
-    const length = cumulative[segment] - cumulative[segment - 1]
-    const t = length === 0 ? 0 : (distance - cumulative[segment - 1]) / length
-    const [ux, uy] = length === 0 ? [0, 0] : [(bx - ax) / length, (by - ay) / length]
-    result.push(fromPixels([ax + (bx - ax) * t - uy * offset, ay + (by - ay) * t + ux * offset], zoom))
-  })
-  return result
 }
