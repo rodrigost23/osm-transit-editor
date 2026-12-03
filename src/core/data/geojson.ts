@@ -106,25 +106,86 @@ export function dotImageName(colours: readonly string[]): string {
   return `dot-${colours.join('-')}`
 }
 
+/** Stops closer than this, in metres, belong to the same station, whatever their names. */
+export const STATION_RADIUS_METRES = 150
+
 /**
- * One point per stop, in the colour of the first route (by id) that serves it. A stop shared by
- * several routes is drawn once, its dot in the colour of the line drawn on top. Each stop carries a `label` (its name, only on the first stop
- * with that name, so a station is named once) and `primary` (true only on that same first stop,
- * for the zoomed-out view, where one dot per station is enough).
+ * The station of each stop, as the key of one stop of the station. Stops within STATION_RADIUS_METRES of
+ * each other are joined, transitively, so a station on several tracks or in several modes is one station.
+ * Names are not compared: the same station can carry different names in different modes.
+ */
+export function stationClusters(routes: readonly RouteSource[]): Map<string, string> {
+  const stops = new Map<string, Stop>()
+  for (const route of routes) for (const stop of route.stops ?? []) if (!stops.has(stop.key)) stops.set(stop.key, stop)
+  const parent = new Map<string, string>()
+  const root = (key: string): string => {
+    let current = key
+    while (parent.get(current) !== current) current = parent.get(current)!
+    parent.set(key, current)
+    return current
+  }
+  // Stops are bucketed in squares of the join distance, so each stop is compared with its neighbours only.
+  const meanLat = [...stops.values()].reduce((sum, stop) => sum + stop.lat, 0) / Math.max(1, stops.size)
+  const cellOf = (stop: Stop): string => {
+    const x = Math.floor((stop.lon * 111_320 * Math.cos((meanLat * Math.PI) / 180)) / STATION_RADIUS_METRES)
+    const y = Math.floor((stop.lat * 110_574) / STATION_RADIUS_METRES)
+    return `${x},${y}`
+  }
+  const buckets = new Map<string, Stop[]>()
+  for (const stop of stops.values()) {
+    parent.set(stop.key, stop.key)
+    const cell = cellOf(stop)
+    buckets.set(cell, [...(buckets.get(cell) ?? []), stop])
+  }
+  for (const stop of stops.values()) {
+    const [x, y] = cellOf(stop).split(',').map(Number)
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (const other of buckets.get(`${x + dx},${y + dy}`) ?? []) {
+          if (other.key <= stop.key) continue
+          if (metresBetween([stop.lon, stop.lat], [other.lon, other.lat]) > STATION_RADIUS_METRES) continue
+          const [a, b] = [root(stop.key), root(other.key)]
+          if (a !== b) parent.set(a > b ? a : b, a > b ? b : a)
+        }
+      }
+    }
+  }
+  return new Map([...stops.keys()].map((key) => [key, root(key)]))
+}
+
+/** The name of each station: the name of its first named stop, in route id order, without the direction. */
+function stationNames(routes: readonly RouteSource[], clusterOf: Map<string, string>): Map<string, string> {
+  const names = new Map<string, string>()
+  for (const route of [...routes].sort((a, b) => a.id - b.id)) {
+    for (const stop of route.stops ?? []) {
+      const station = clusterOf.get(stop.key)
+      if (station && stop.name && !names.has(station)) names.set(station, stationName(stop.name))
+    }
+  }
+  return names
+}
+
+/**
+ * One point per station: its first stop, in the colour of the first route (by id) that serves it. Stops
+ * of one station on different tracks are joined by stationClusters. `primary` is true on that first stop
+ * only, for the zoomed-out view, where one dot per station is enough. `label` is the station name, on the
+ * same stop. `pill` is true when two or more lines serve the station: it is then drawn as a capsule instead.
  */
 export function stopsToGeoJSON(routes: readonly RouteSource[]): PointCollection {
+  const clusterOf = stationClusters(routes)
   const seenKeys = new Set<string>()
-  const seenNames = new Set<string>()
+  const seenStations = new Set<string>()
   const linesAt = new Map<string, Set<string>>()
   // The colours of the lines that serve each stop itself, in the order the lines are drawn: the last one
   // is on top. Stops of one station on different tracks are different stops, each with its own colour.
   const coloursAtStop = new Map<string, string[]>()
   const linesAtStop = new Map<string, Set<string>>()
+  const nameAt = stationNames(routes, clusterOf)
   for (const route of routes) {
     const { colour } = resolveColour(route.tags.colour)
     for (const stop of route.stops ?? []) {
-      const identity = stop.name ? stationName(stop.name) : stop.key
-      linesAt.set(identity, (linesAt.get(identity) ?? new Set()).add(lineKey(route)))
+      const station = clusterOf.get(stop.key)!
+      linesAt.set(station, (linesAt.get(station) ?? new Set()).add(lineKey(route)))
       const colours = coloursAtStop.get(stop.key) ?? []
       if (!colours.includes(colour)) colours.push(colour)
       coloursAtStop.set(stop.key, colours)
@@ -137,9 +198,11 @@ export function stopsToGeoJSON(routes: readonly RouteSource[]): PointCollection 
     for (const stop of route.stops ?? []) {
       if (seenKeys.has(stop.key)) continue
       seenKeys.add(stop.key)
-      const name = stop.name ? stationName(stop.name) : ''
-      const firstWithName = !name || !seenNames.has(name)
-      if (name) seenNames.add(name)
+      const station = clusterOf.get(stop.key)!
+      const firstOfStation = !seenStations.has(station)
+      seenStations.add(station)
+      const name = nameAt.get(station) ?? ''
+      const lines = [...(linesAt.get(station) ?? [])]
       const coordinates: [number, number] = [stop.lon, stop.lat]
       // The dot is in the colour of the line drawn on top where the lines share the stop.
       const topColour = (coloursAtStop.get(stop.key) ?? [colour]).at(-1)!
@@ -148,10 +211,11 @@ export function stopsToGeoJSON(routes: readonly RouteSource[]): PointCollection 
         geometry: { type: 'Point', coordinates },
         properties: {
           name,
-          label: firstWithName ? name : '',
-          primary: String(firstWithName),
+          label: firstOfStation ? name : '',
+          primary: String(firstOfStation),
+          pill: String(lines.length >= 2),
           colour,
-          lines: [...(linesAt.get(name || stop.key) ?? [])],
+          lines,
           stopLines: [...(linesAtStop.get(stop.key) ?? [])],
           colours: [topColour],
           image: dotImageName([topColour]),
@@ -395,16 +459,28 @@ export function sharedStationsToGeoJSON(routes: readonly RouteSource[], zoom = 1
     }
   }
 
-  // Each station, by name or stop key, with the lines that serve it and the drawn lines of each.
-  const stations = new Map<string, { lat: number; lon: number; lines: Map<number, { colour: string; drawn: [number, number][][] }> }>()
+  // Each station, from the same clusters as stopsToGeoJSON, with the lines that serve it and the drawn lines of each.
+  // The station sits at the centre of its stops.
+  const clusterOf = stationClusters(routes)
+  const stations = new Map<string, { stops: Set<string>; lat: number; lon: number; lines: Map<number, { colour: string; drawn: [number, number][][] }> }>()
   mains.forEach(({ colour, drawn }, line) => {
     for (const stop of mains[line].route.stops ?? []) {
-      const identity = stop.name ? stationName(stop.name) : stop.key
-      const station = stations.get(identity) ?? { lat: stop.lat, lon: stop.lon, lines: new Map() }
+      const identity = clusterOf.get(stop.key)!
+      const station = stations.get(identity) ?? { stops: new Set<string>(), lat: 0, lon: 0, lines: new Map() }
+      if (!station.stops.has(stop.key)) {
+        station.stops.add(stop.key)
+        station.lat += stop.lat
+        station.lon += stop.lon
+      }
       if (!station.lines.has(line)) station.lines.set(line, { colour, drawn })
       stations.set(identity, station)
     }
   })
+  const names = stationNames(routes, clusterOf)
+  for (const station of stations.values()) {
+    station.lat /= station.stops.size
+    station.lon /= station.stops.size
+  }
 
   const features = []
   for (const [identity, station] of stations.entries()) {
@@ -434,7 +510,7 @@ export function sharedStationsToGeoJSON(routes: readonly RouteSource[], zoom = 1
         colourB: second.colour,
         colours,
         image: `station-pill-${colours.join('-')}`,
-        name: identity,
+        name: names.get(identity) ?? '',
         angle,
         lines: [...station.lines.keys()].map((line) => lineKey(mains[line].route)),
       },

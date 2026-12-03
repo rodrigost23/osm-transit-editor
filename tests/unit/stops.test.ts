@@ -8,6 +8,7 @@ import {
   platformsToGeoJSON,
   stationDetails,
   sharedStationsToGeoJSON,
+  stationClusters,
   stopsToGeoJSON,
   type RouteSource,
 } from '@/core/data/geojson'
@@ -144,6 +145,8 @@ describe('platformsToGeoJSON and platformsOfStop', () => {
   })
 })
 
+const withRef = (route: RouteSource, ref: string): RouteSource => ({ ...route, tags: { ...route.tags, ref } })
+
 describe('stopsToGeoJSON', () => {
   const route = (id: number, colour: string, stops?: RouteSource['stops']): RouteSource => ({
     id,
@@ -155,15 +158,33 @@ describe('stopsToGeoJSON', () => {
   it('draws one dot per stop, in the colour of the lowest route id, and names a station once', () => {
     const collection = stopsToGeoJSON([
       route(9, '#00aa00', [stop]),
-      route(3, '#ff0000', [stop, { ...stop, key: 'n2', lat: -22.91, lon: -43.19 }, { ...stop, key: 'n3', name: 'Uruguai' }]),
+      route(3, '#ff0000', [stop, { ...stop, key: 'n2', lat: -22.9001, lon: -43.1801 }, { ...stop, key: 'n3', name: 'Uruguai' }]),
     ])
     expect(collection.features.map((feature) => feature.properties)).toEqual([
-      { name: 'Carioca', label: 'Carioca', primary: 'true', colour: '#ff0000', lines: ['||'], stopLines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
-      { name: 'Carioca', label: '', primary: 'false', colour: '#ff0000', lines: ['||'], stopLines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
-      { name: 'Uruguai', label: 'Uruguai', primary: 'true', colour: '#ff0000', lines: ['||'], stopLines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
+      { name: 'Carioca', label: 'Carioca', primary: 'true', pill: 'false', colour: '#ff0000', lines: ['||'], stopLines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
+      { name: 'Carioca', label: '', primary: 'false', pill: 'false', colour: '#ff0000', lines: ['||'], stopLines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
+      { name: 'Carioca', label: '', primary: 'false', pill: 'false', colour: '#ff0000', lines: ['||'], stopLines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
     ])
     expect(collection.features[0].geometry).toEqual({ type: 'Point', coordinates: [-43.18, -22.9] })
-    expect(collection.features[1].geometry).toEqual({ type: 'Point', coordinates: [-43.19, -22.91] })
+    expect(collection.features[1].geometry).toEqual({ type: 'Point', coordinates: [-43.1801, -22.9001] })
+  })
+
+  it('joins stops of different names within 150 m into one station, and keeps same-name stops apart when far', () => {
+    const metro = { key: 'n1', name: 'Centro / Central do Brasil', lat: -22.9, lon: -43.18 }
+    const train = { key: 'n2', name: 'Central do Brasil', lat: -22.9005, lon: -43.1805 }
+    const far = { key: 'n3', name: 'Centro / Central do Brasil', lat: -22.95, lon: -43.3 }
+    const collection = stopsToGeoJSON([withRef(route(1, '#ff0000', [metro]), 'A'), withRef(route(2, '#00aa00', [train, far]), 'B')])
+    const byKey = collection.features.map((feature) => [feature.properties.primary, feature.properties.pill])
+    expect(byKey).toEqual([['true', 'true'], ['false', 'true'], ['true', 'false']])
+    expect(collection.features[0].properties.lines).toHaveLength(2)
+  })
+
+  it('takes the capsule of a station from all its routes, and keeps its dot when only one line is in the main route', () => {
+    const shared = { ...stop, key: 'n1' }
+    const variant = route(2, '#00aa00', [shared])
+    const collection = stopsToGeoJSON([withRef(route(1, '#ff0000', [shared]), 'A'), withRef(variant, 'B')])
+    expect(collection.features.map((feature) => feature.properties.pill)).toEqual(['true'])
+    expect(collection.features[0].properties.lines).toHaveLength(2)
   })
 
   it('colours a stop shared by two lines like the line drawn on top, and a stop on another track like its own line', () => {
@@ -184,14 +205,26 @@ describe('stopsToGeoJSON', () => {
 
   it('draws a stop shared by parallel ways once, and keeps the second way of a station', () => {
     const forward = { ...stop, key: 'n10' }
-    const backward = { ...stop, key: 'n11', lat: -22.901, lon: -43.181 }
+    const backward = { ...stop, key: 'n11', lat: -22.9005, lon: -43.1805 }
     const collection = stopsToGeoJSON([route(1, '#fff', [forward]), route(2, '#fff', [backward, { ...stop, key: 'n10' }])])
+    // Same station, 75 m apart: one station with a dot on each way.
     expect(collection.features).toHaveLength(2)
     expect(collection.features.map((feature) => feature.properties.primary)).toEqual(['true', 'false'])
   })
 
   it('treats routes saved without stops as having none', () => {
     expect(stopsToGeoJSON([route(1, '#fff')]).features).toEqual([])
+  })
+})
+
+describe('stationClusters', () => {
+  it('joins stops within 150 m, transitively, and not stops further apart', () => {
+    const at = (key: string, lat: number, lon: number) => ({ key, name: '', lat, lon })
+    const clusters = stationClusters([
+      { id: 1, tags: {}, lines: [], stops: [at('a', -22.9, -43.18), at('b', -22.9012, -43.18), at('c', -22.9024, -43.18), at('d', -22.95, -43.3)] },
+    ])
+    expect(clusters.get('a')).toBe(clusters.get('c'))
+    expect(clusters.get('d')).not.toBe(clusters.get('a'))
   })
 })
 

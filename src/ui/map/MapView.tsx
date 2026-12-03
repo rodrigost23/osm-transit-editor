@@ -564,11 +564,9 @@ export function MapView({
       map.setPaintProperty(STOP_LABEL_ID, 'text-opacity', stationOpacity)
     }
 
-    // Stations and the zoomed-out lines depend on the zoom, so they are computed again at each zoom.
+    // The zoomed-out lines and the capsules depend on the zoom, so they are computed again at each zoom.
+    // Stops and platforms do not depend on it, so they are only computed when the routes change.
     map.on('zoomend', () => {
-      map.getSource<maplibregl.GeoJSONSource>(STOP_SOURCE_ID)?.setData(stopsWithImages(map, stopsToGeoJSON(shownRoutes)))
-      map.getSource<maplibregl.GeoJSONSource>(PLATFORM_SOURCE_ID)?.setData(platformsToGeoJSON(shownRoutes))
-      map.getSource<maplibregl.GeoJSONSource>(PLATFORM_AREA_SOURCE_ID)?.setData(platformAreasToGeoJSON(shownRoutes))
       if (shownRoutes.length > 0) map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID)?.setData(withCasing(overviewLines(map, shownRoutes)))
       const shared = sharedStationsToGeoJSON(shownRoutes, map.getZoom())
       for (const station of shared.features) ensurePillImage(map, station.properties.colours)
