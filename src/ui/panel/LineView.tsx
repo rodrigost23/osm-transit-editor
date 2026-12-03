@@ -152,7 +152,10 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
   const entries: TagEntry[] = Object.entries(current.tags).map(([key, value]) => ({ key, value }))
   const tagIssues = checkTags(entries)
   const structure = checkStructure(current)
-  const issues: TagIssues = { errors: [...structure.errors, ...tagIssues.errors], warnings: tagIssues.warnings }
+  const issues: TagIssues = {
+    errors: [...structure.errors, ...tagIssues.errors],
+    warnings: [...structure.warnings, ...tagIssues.warnings],
+  }
   const issueCount = issues.errors.length + issues.warnings.length
   const reverse = reverseVariant(variants, current)
 
