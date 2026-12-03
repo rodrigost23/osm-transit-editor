@@ -161,6 +161,7 @@ export function StartScreen() {
             setRouteOpen(false)
           }}
           onChooseStop={chooseStop}
+          onFocusIssue={(at) => (at.stop ? chooseStop(at.stop) : setTarget({ lat: at.lat, lon: at.lon, zoom: 15, id: Date.now() }))}
           onBack={() => {
             setSelectedStop(null)
             selectLine(null)

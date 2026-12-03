@@ -5,8 +5,8 @@ import { ArrowLeftRight, ExternalLink } from 'lucide-react'
 import { modeLabel, type RouteSource, type Stop } from '@/core/data/geojson'
 import { lineColour, lineHeader } from '@/core/data/lines'
 import { ROUTE_SET } from '@/core/osm/route-fields'
-import { checkTags, type TagEntry, type TagIssues } from '@/core/osm/tags'
-import { checkStructure } from '@/core/osm/structure'
+import { checkTags, type TagEntry } from '@/core/osm/tags'
+import { checkStructure, type IssueAt } from '@/core/osm/structure'
 import { loadToken } from '@/core/auth/storage'
 import { browserStorage } from '@/ui/auth/browser-storage'
 import { directionLabel, displayLineName } from '@/ui/format'
@@ -43,6 +43,8 @@ export interface LineViewProps {
   onOpenRoute: (variant: RouteSource) => void
   onCloseRoute: () => void
   onChooseStop: (stop: Stop) => void
+  /** Shows a place of a problem on the map, opening its stop when it is one. */
+  onFocusIssue: (at: IssueAt) => void
   onBack: () => void
   /** Fetches this line again from the OSM API. */
   onReload: () => void
@@ -53,7 +55,7 @@ export interface LineViewProps {
   onEdit: (relationId: number, current: Record<string, string>, tags: Record<string, string>, coalesce: string | null, name: string) => void
 }
 
-export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute, onChooseStop, onBack, onReload, reloading, baseOf, onEdit }: LineViewProps) {
+export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute, onChooseStop, onFocusIssue, onBack, onReload, reloading, baseOf, onEdit }: LineViewProps) {
   const [lineTab, setLineTab] = useState<LineTab>('routes')
   const [section, setSection] = useState<Section>('stations')
   const [alsoRoutes, setAlsoRoutes] = useState(true)
@@ -152,9 +154,9 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
   const entries: TagEntry[] = Object.entries(current.tags).map(([key, value]) => ({ key, value }))
   const tagIssues = checkTags(entries)
   const structure = checkStructure(current)
-  const issues: TagIssues = {
-    errors: [...structure.errors, ...tagIssues.errors],
-    warnings: [...structure.warnings, ...tagIssues.warnings],
+  const issues = {
+    errors: [...structure.errors, ...tagIssues.errors.map((message) => ({ message }))],
+    warnings: [...structure.warnings, ...tagIssues.warnings.map((message) => ({ message }))],
   }
   const issueCount = issues.errors.length + issues.warnings.length
   const reverse = reverseVariant(variants, current)
@@ -210,7 +212,7 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
           <TagsForm key={current.id} id={current.id} tags={current.tags} base={baseOf(current.id)} set={ROUTE_SET} loggedIn={loggedIn} label="" suggestions={suggestions} onEdit={onEdit} />
         </div>
       )}
-      {section === 'issues' && <IssuesSection issues={issues} />}
+      {section === 'issues' && <IssuesSection issues={issues} onOpen={(issue) => issue.at && onFocusIssue(issue.at)} />}
     </PanelShell>
   )
 }

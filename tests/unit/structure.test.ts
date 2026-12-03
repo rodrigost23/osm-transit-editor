@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { RouteMember, RouteSource } from '@/core/data/geojson'
-import { checkStructure } from '@/core/osm/structure'
+import { checkStructure as checkIssues } from '@/core/osm/structure'
+
+const checkStructure = (route: RouteSource) => {
+  const issues = checkIssues(route)
+  return { errors: issues.errors.map((issue) => issue.message), warnings: issues.warnings.map((issue) => issue.message) }
+}
 
 const route = (members?: RouteMember[]): RouteSource => ({ id: 1, tags: {}, lines: [], members })
 const stop = (ref: number, role = 'stop', publicTransport = 'stop_position'): RouteMember => ({ type: 'node', ref, role, publicTransport })
