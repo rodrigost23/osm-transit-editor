@@ -19,6 +19,8 @@ export interface Run {
   line: string
   colour: string
   coordinates: readonly [number, number][]
+  /** The OSM way the run is drawn from. Runs are only put in lanes together when they come from the same way. */
+  way?: number
 }
 
 interface Sample {
@@ -104,6 +106,7 @@ export function laneProfiles(runs: readonly Run[], zoom: number): number[][] {
         for (const otherIndex of cells.get(`${cx + dx},${cy + dy}`) ?? []) {
           const other = samples[otherIndex]
           if (lineOf[other.run] === lineOf[samples[index].run]) continue
+          if (runs[other.run].way !== runs[samples[index].run].way) continue
           const distance = Math.hypot(other.x - sample.x, other.y - sample.y)
           if (distance > MERGE_DISTANCE) continue
           if (Math.abs(other.ux * sample.ux + other.uy * sample.uy) < COS_PARALLEL) continue

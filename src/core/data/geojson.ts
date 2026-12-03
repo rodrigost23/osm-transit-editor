@@ -377,11 +377,11 @@ export function lineColourTag(group: readonly RouteSource[]): string | undefined
  * of the line, so a route that runs a different way (the other direction, or a branch) is drawn too. A way that
  * several routes share is drawn once. Routes without their ways are only drawn when they are the main route.
  */
-function overviewPieces(group: readonly RouteSource[]): [number, number][][] {
+function overviewPieces(group: readonly RouteSource[]): { coordinates: [number, number][]; way: number | undefined }[] {
   const main = mainRoute(group)
   if (!main) return []
   const seen = new Set<number>()
-  const pieces: [number, number][][] = []
+  const pieces: { coordinates: [number, number][]; way: number | undefined }[] = []
   for (const route of [main, ...group.filter((other) => other !== main)]) {
     if (!route.ways && route !== main) continue
     route.lines.forEach((line, index) => {
@@ -391,7 +391,7 @@ function overviewPieces(group: readonly RouteSource[]): [number, number][][] {
         if (seen.has(way)) return
         seen.add(way)
       }
-      pieces.push(line)
+      pieces.push({ coordinates: line, way })
     })
   }
   return pieces
@@ -403,14 +403,14 @@ function overviewPieces(group: readonly RouteSource[]): [number, number][][] {
  * A line moves between lanes along a short ramp, where its neighbours on the track change.
  */
 export function linesToGeoJSON(routes: readonly RouteSource[], zoom = 12): OverviewCollection {
-  const parts: { first: RouteSource; colour: string; valid: boolean; coordinates: [number, number][] }[] = []
+  const parts: { first: RouteSource; colour: string; valid: boolean; coordinates: [number, number][]; way: number | undefined }[] = []
   for (const group of groupLines(routes)) {
     const { colour, valid } = resolveColour(lineColourTag(group))
-    for (const line of overviewPieces(group)) {
-      parts.push({ first: group[0], colour, valid, coordinates: line })
+    for (const piece of overviewPieces(group)) {
+      parts.push({ first: group[0], colour, valid, coordinates: piece.coordinates, way: piece.way })
     }
   }
-  const runs: Run[] = parts.map((part) => ({ line: lineKey(part.first), colour: part.colour, coordinates: part.coordinates }))
+  const runs: Run[] = parts.map((part) => ({ line: lineKey(part.first), colour: part.colour, coordinates: part.coordinates, way: part.way }))
   // The offset of each piece along its length, to the right of its own direction.
   const profiles = laneProfiles(runs, zoom)
   // Where two pieces of a line meet, each looks at the lane the other is in, so the line changes lane

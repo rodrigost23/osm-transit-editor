@@ -115,27 +115,24 @@ describe('lanes along lines', () => {
     expect(offsetAt([east, west], 'W', 0.5)).toBe(-HALF)
   })
 
-  it('moves tracks mapped a few pixels apart, including a chain of three, onto lanes, and leaves distant ones alone', () => {
-    // Tracks 2 px apart: A lies 2 px south of B and C 2 px north, and each moves to its lane, 3 px apart.
+  it('moves lines on one way a few pixels apart onto lanes, including a chain of three, and leaves distant ones alone', () => {
+    // Tracks 2 px apart on one way: A lies 2 px south of B and C 2 px north, and each moves to its lane, 3 px apart.
     const lines = [
-      route(1, 'A', [[[0, 0], [1, 0]]], [1]),
-      route(2, 'B', [[[0, 2 * PIXEL], [1, 2 * PIXEL]]], [2]),
-      route(3, 'C', [[[0, 4 * PIXEL], [1, 4 * PIXEL]]], [3]),
+      route(1, 'A', [[[0, 0], [1, 0]]], [9]),
+      route(2, 'B', [[[0, 2 * PIXEL], [1, 2 * PIXEL]]], [9]),
+      route(3, 'C', [[[0, 4 * PIXEL], [1, 4 * PIXEL]]], [9]),
     ]
     // Going east, a positive offset is to the south: A, the southernmost, takes the last lane.
     expect(lines.map((line) => offsetAt(lines, line.tags.ref!, 0.5))).toEqual([1, 0, -1])
-    const far = route(4, 'F', [[[0, 60 * PIXEL], [1, 60 * PIXEL]]], [4])
+    const far = route(4, 'F', [[[0, 60 * PIXEL], [1, 60 * PIXEL]]], [9])
     expect(offsetAt([...lines, far], 'F', 0.5)).toBe(0)
   })
 
-  it('keeps tracks mapped apart in their real order, whatever the names', () => {
-    // The north track is named Z and the south one A: names would put A in the north lane.
+  it('draws lines on separate ways at their own geometry, even when they lie a few pixels apart', () => {
     const north = route(1, 'Z', [[[0, 2 * PIXEL], [1, 2 * PIXEL]]], [1])
     const south = route(2, 'A', [[[0, 0], [1, 0]]], [2])
-    expect(offsetAt([north, south], 'Z', 0.5)).toBeLessThan(offsetAt([north, south], 'A', 0.5) + 3)
-    // Z is north of A by 2 px, and ends up in the north lane: its offset is smaller (more to the left).
-    expect(offsetAt([north, south], 'Z', 0.5)).toBe(-0.5)
-    expect(offsetAt([north, south], 'A', 0.5)).toBe(0.5)
+    expect(offsetAt([north, south], 'Z', 0.5)).toBe(0)
+    expect(offsetAt([north, south], 'A', 0.5)).toBe(0)
   })
 
   it('draws every piece of a line from end to end, with no part left out or detached', () => {
