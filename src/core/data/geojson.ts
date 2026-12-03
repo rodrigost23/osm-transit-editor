@@ -69,6 +69,10 @@ export interface StopAreaMember {
   /** "n" + node id, or "w" + way id, as the keys of stops and platforms. */
   key: string
   role: string
+  /** The name tag of the member. Empty when it has none. Missing in data saved by older versions. */
+  name?: string
+  /** What the member is, from its tags, such as Platform or Stop position. Missing in data saved by older versions. */
+  kind?: string
 }
 
 /** A public_transport=stop_area relation: the stops and platforms that make one station. */

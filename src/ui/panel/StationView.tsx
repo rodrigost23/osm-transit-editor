@@ -1,15 +1,15 @@
-import { stopAreaOf, type Platform, type RouteSource, type Stop, type StationDetails } from '@/core/data/geojson'
-import { directionLabel, displayStopName } from '@/ui/format'
+import { stopAreaOf, type RouteSource, type Stop, type StationDetails, type StopAreaMember } from '@/core/data/geojson'
+import { displayStopName } from '@/ui/format'
+import { cn } from '@/lib/utils'
 import { PanelShell } from './PanelShell'
 import { PanelHeader } from './PanelHeader'
 import { PanelBody } from './PanelBody'
-import { KeyValueRow } from './KeyValueRow'
 
 export interface StationViewProps {
   stop: Stop
   /** The route the station is opened from. Its stops and platforms are the ones shown as in the route. */
   route: RouteSource
-  /** The stops and platforms of the station in each route of its line. */
+  /** The stops and platforms of the station in the selected route. */
   details: StationDetails
   /** 1-based position of the station in the route. */
   position: number
@@ -18,66 +18,99 @@ export interface StationViewProps {
   onBack: () => void
 }
 
-/** The OSM type and id of a key such as "n123" or "w45". */
-function osmRef(key: string): string {
-  return `${key.startsWith('w') ? 'way' : 'node'} ${key.slice(1)}`
+/** One station member as a row: what it is, its name, and whether the selected route uses it. */
+interface MemberRow {
+  key: string
+  label: string
+  note: string
+  inRoute: boolean
 }
 
-function platformRow(platform: Platform, note: string, dashed = false) {
-  return <KeyValueRow key={platform.key} label={platform.name || 'Platform, no name'} value={`${osmRef(platform.key)} · ${note}`} dashed={dashed} />
+type Group = 'Stops' | 'Platforms' | 'Entrances' | 'Other'
+const GROUPS: Group[] = ['Stops', 'Platforms', 'Entrances']
+
+/** The group a member belongs to, from its kind. Anything without a transport kind goes to Other. */
+function groupOf(kind: string | undefined): Group {
+  if (kind === 'Stop position') return 'Stops'
+  if (kind === 'Platform') return 'Platforms'
+  if (kind === 'Entrance') return 'Entrances'
+  return 'Other'
 }
 
-/** The station view of the left column: its stop in each route of the line and its platforms. */
+/** A member role in plain words. Only entry and exit restrictions are worth a note. */
+function roleNote(member: StopAreaMember): string {
+  if (member.role.endsWith('entry_only')) return 'entry only'
+  if (member.role.endsWith('exit_only')) return 'exit only'
+  return ''
+}
+
+/** One row of the station list. Members of the route are solid; the others are faded. */
+function MemberRowView({ row }: { row: MemberRow }) {
+  return (
+    <li
+      className={cn(
+        'flex items-start gap-2 rounded-lg border px-3 py-2',
+        row.inRoute ? 'border-border bg-surface' : 'border-transparent text-ink-subtle opacity-60',
+      )}
+    >
+      <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', row.inRoute ? 'bg-accent' : 'bg-border')} />
+      <span className="min-w-0 flex-1 break-words">{row.label}</span>
+      {row.note && <span className="text-caption shrink-0 text-ink-subtle">{row.note}</span>}
+    </li>
+  )
+}
+
+/** The station view of the left column: the members of the station, grouped by kind, the route's own first. */
 export function StationView({ stop, route, details, position, total, lineName, onBack }: StationViewProps) {
   const area = stopAreaOf(route, stop.key)
-  const routeItems = [...(route.stops ?? []), ...(route.platforms ?? [])]
-  const inRoute = new Set(routeItems.map((item) => item.key))
-  const names = new Map(routeItems.map((item) => [item.key, item.name]))
+  const routeKeys = new Set([...(route.stops ?? []), ...(route.platforms ?? [])].map((item) => item.key))
+
+  // With a station area, its members are the list. Without one, only the stop and platforms of the route are shown.
+  const rows: { group: Group; row: MemberRow }[] = area
+    ? area.members.map((member) => ({
+        group: groupOf(member.kind),
+        row: { key: member.key, label: member.name || member.kind || 'Stop', note: roleNote(member), inRoute: routeKeys.has(member.key) },
+      }))
+    : [
+        { group: 'Stops' as Group, row: { key: stop.key, label: displayStopName(stop.name) || 'Stop', note: stop.role?.endsWith('entry_only') ? 'entry only' : '', inRoute: true } },
+        ...details.platforms.map((platform) => ({
+          group: 'Platforms' as Group,
+          row: { key: platform.key, label: platform.name || 'Platform', note: '', inRoute: true },
+        })),
+      ]
+
   return (
     <PanelShell
       label={displayStopName(stop.name)}
       header={<PanelHeader back={{ label: lineName, onClick: onBack }} title={displayStopName(stop.name)} subtitle={`Station ${position} of ${total}`} />}
     >
       <PanelBody className="space-y-5">
-        <div className="space-y-2">
-          <span className="ui-overline">Stops</span>
-          <KeyValueRow label="Stop for this route" value={`${osmRef(stop.key)} · role ${stop.role ?? 'stop'}`} />
-          {details.otherStops.map(({ route, stop: other }) => (
-            <KeyValueRow
-              key={route.id}
-              label={`Stop for ${directionLabel(route)}`}
-              value={`${osmRef(other.key)} · role ${other.role ?? 'stop'}`}
-              dashed
-            />
-          ))}
-          {details.otherStops.length === 0 && <p className="text-caption text-ink-subtle">The other route does not serve this station.</p>}
-        </div>
-        <div className="space-y-2">
-          <span className="ui-overline">Platforms · {details.platforms.length}</span>
-          {details.platforms.length === 0 && <p className="text-caption text-ink-subtle">No platform in this route.</p>}
-          {details.platforms.map((platform) => platformRow(platform, 'linked to this route'))}
-        </div>
-        {area && (
-          <div className="space-y-2">
-            <span className="ui-overline">{area.name ? `Station · ${area.name}` : 'Station'}</span>
-            {area.members.map((member) => (
-              <KeyValueRow
-                key={member.key}
-                label={names.get(member.key) || osmRef(member.key)}
-                value={`${osmRef(member.key)} · role ${member.role || 'member'}`}
-                dashed={!inRoute.has(member.key)}
-              />
-            ))}
-          </div>
-        )}
-        {details.otherPlatforms.length > 0 && (
-          <div className="space-y-2">
-            <span className="ui-overline">Platforms of the other route</span>
-            {details.otherPlatforms.map(({ route, platform }) =>
-              platformRow(platform, `other route · ${directionLabel(route)}`, true),
-            )}
-          </div>
-        )}
+        {area?.name && area.name !== stop.name && <p className="text-caption text-ink-subtle">{area.name}</p>}
+        {[...GROUPS, 'Other' as Group].map((group) => {
+          const items = rows.filter((item) => item.group === group)
+          if (items.length === 0) return null
+          const list = (
+            <ul className="space-y-2">
+              {items.map((item) => (
+                <MemberRowView key={item.row.key} row={item.row} />
+              ))}
+            </ul>
+          )
+          if (group !== 'Other') {
+            return (
+              <section key={group} className="space-y-2">
+                <h3 className="text-caption font-semibold text-ink-muted">{group}</h3>
+                {list}
+              </section>
+            )
+          }
+          return (
+            <details key={group} className="space-y-2">
+              <summary className="text-caption cursor-pointer font-semibold text-ink-muted">Other</summary>
+              {list}
+            </details>
+          )
+        })}
       </PanelBody>
     </PanelShell>
   )

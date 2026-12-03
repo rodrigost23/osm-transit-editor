@@ -141,6 +141,17 @@ export function describeError(error: unknown): string {
   return String(error)
 }
 
+/**
+ * What a station area member is, from its tags, in words the editor shows. Other for anything else.
+ */
+function memberKind(tags: Record<string, string> | undefined): string {
+  if (!tags) return 'Other'
+  if (tags.public_transport === 'stop_position' || tags.highway === 'bus_stop') return 'Stop position'
+  if (tags.public_transport === 'platform' || tags.railway === 'platform' || tags.highway === 'platform') return 'Platform'
+  if (tags.railway === 'subway_entrance' || tags.railway === 'train_station_entrance' || tags.entrance) return 'Entrance'
+  return 'Other'
+}
+
 /** Rail relation ids (subway, light rail, tram, train and monorail) in a map response. */
 export function railRouteIds(data: OsmData): number[] {
   return [...data.relations]
@@ -676,7 +687,8 @@ export class RouteLoader {
 
   /**
    * The station areas that hold a stop or platform of the route, asked from the API for each stop and platform.
-   * Each answer lists the area with all its members, so the areas are complete. A failed ask keeps the areas found so far.
+   * Each answer lists the area with all its members. The members' names and kinds come in batches. A failed
+   * ask keeps the areas found so far.
    */
   private async stopAreasOf(route: RouteSource, signal: AbortSignal): Promise<StopArea[]> {
     const keys = new Set([...(route.stops ?? []), ...(route.platforms ?? [])].map((item) => item.key))
@@ -694,11 +706,38 @@ export class RouteLoader {
         }
       } catch (error) {
         if (signal.aborted) throw error
-        // Stops after a failure, so that a rate limit is not asked again for each stop.
         break
       }
     }
-    return [...areas.values()]
+    const tags = await this.memberTags([...new Set([...areas.values()].flatMap((area) => area.members.map((member) => member.key)))], signal)
+    return [...areas.values()].map((area) => ({
+      ...area,
+      members: area.members.map((member) => {
+        const memberTags = tags.get(member.key)
+        return { ...member, name: memberTags?.name ?? '', kind: memberKind(memberTags) }
+      }),
+    }))
+  }
+
+  /** The tags of the nodes and ways with these keys, asked in batches of 100 for each kind of object. */
+  private async memberTags(keys: string[], signal: AbortSignal): Promise<Map<string, Record<string, string>>> {
+    const tags = new Map<string, Record<string, string>>()
+    const batch = 100
+    for (const type of ['node', 'way'] as const) {
+      const prefix = type === 'node' ? 'n' : 'w'
+      const ids = keys.filter((key) => key.startsWith(prefix)).map((key) => key.slice(1))
+      for (let start = 0; start < ids.length; start += batch) {
+        try {
+          const text = await this.request(`${this.apiUrl}/api/0.6/${type}s.json?${type}s=${ids.slice(start, start + batch).join(',')}`, signal)
+          const data = parseOsmJson(text)
+          for (const [id, element] of type === 'node' ? data.nodes : data.ways) tags.set(`${prefix}${id}`, element.tags ?? {})
+        } catch (error) {
+          if (signal.aborted) throw error
+          return tags
+        }
+      }
+    }
+    return tags
   }
 
   /**
