@@ -203,7 +203,8 @@ export function relationRoute(data: OsmData, id: number): RouteSource {
   for (const member of relation.members) {
     if (member.type === 'node' || member.type === 'way') {
       const tags = member.type === 'node' ? data.nodes.get(member.ref)?.tags : data.ways.get(member.ref)?.tags
-      members.push({ type: member.type, ref: member.ref, role: member.role, publicTransport: tags?.public_transport })
+      const nodes = member.type === 'way' ? (data.ways.get(member.ref)?.nodes ?? []) : undefined
+      members.push({ type: member.type, ref: member.ref, role: member.role, publicTransport: tags?.public_transport, ...(nodes && { nodes }) })
     }
     if (member.type === 'node' && STOP_ROLES.has(member.role)) {
       const node = data.nodes.get(member.ref)
@@ -313,9 +314,11 @@ export interface LoadOptions {
   overpassFirst?: boolean
 }
 
-/** A saved route from before stations and way ids were kept. It is refreshed once, so both appear. */
+/** A saved route from before stations, way ids or the nodes of its member ways were kept. It is refreshed once, so they appear. */
 function outdatedRoute(value: unknown): boolean {
-  return !('stops' in (value as object)) || !('ways' in (value as object)) || !('platforms' in (value as object)) || !('members' in (value as object))
+  const route = value as { members?: { type: string; nodes?: number[] }[] }
+  if (!('stops' in route) || !('ways' in route) || !('platforms' in route) || !Array.isArray(route.members)) return true
+  return route.members.some((member) => member.type === 'way' && !Array.isArray(member.nodes))
 }
 
 function isRoute(value: unknown): value is RouteSource {

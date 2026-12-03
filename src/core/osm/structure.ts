@@ -14,11 +14,47 @@ const isServed = (member: RouteMember) => STOP_ROLES.has(member.role) || PLATFOR
 /** The track ways of the route: ways that are not stops or platforms. */
 const isTrack = (member: RouteMember) => member.type === 'way' && member.publicTransport !== 'platform' && TRACK_ROLES.has(member.role) && !isServed(member)
 
-/** The problems in the member list of a route, as errors. Routes saved without their members have none. */
+/** The end of `way` that is free: the one that does not touch `neighbour`. Null when it cannot be told. */
+function freeEnd(way: number[], neighbour: number[] | undefined): 'start' | 'end' | null {
+  if (way.length < 2 || !neighbour || neighbour.length < 2) return null
+  const neighbourEnds = [neighbour[0], neighbour[neighbour.length - 1]]
+  const startTouches = neighbourEnds.includes(way[0])
+  const endTouches = neighbourEnds.includes(way[way.length - 1])
+  if (startTouches === endTouches) return null
+  return startTouches ? 'end' : 'start'
+}
+
+/**
+ * X-11: the first and last way of the route must hold the first and last stop, with the stop at the end of the way
+ * the route starts or ends on. A way that runs on past the stop is reported as a warning.
+ */
+function checkRouteEnds(members: RouteMember[], warnings: string[]) {
+  const tracks = members.filter(isTrack).filter((member) => (member.nodes?.length ?? 0) > 1)
+  const stops = members.filter((member) => STOP_ROLES.has(member.role) && member.type === 'node')
+  if (tracks.length === 0 || stops.length === 0) return
+  const check = (way: RouteMember, neighbour: RouteMember | undefined, stop: RouteMember, label: 'First' | 'Last') => {
+    const nodes = way.nodes ?? []
+    const index = nodes.indexOf(stop.ref)
+    const what = label.toLowerCase()
+    if (index === -1) {
+      warnings.push(`X-11: ${label} way does not hold the ${what} stop (way ${way.ref}).`)
+      return
+    }
+    // A single way has no neighbour: the stop only has to be at one of its ends.
+    const free = neighbour ? freeEnd(nodes, neighbour.nodes) : null
+    const atEnd = free === null ? index === 0 || index === nodes.length - 1 : index === (free === 'start' ? 0 : nodes.length - 1)
+    if (!atEnd) warnings.push(`X-11: ${label} way runs past the ${what} stop (way ${way.ref}).`)
+  }
+  check(tracks[0], tracks[1], stops[0], 'First')
+  check(tracks[tracks.length - 1], tracks[tracks.length - 2], stops[stops.length - 1], 'Last')
+}
+
+/** The problems in the member list of a route. Routes saved without their members have none. */
 export function checkStructure(route: RouteSource): TagIssues {
   const errors: string[] = []
+  const warnings: string[] = []
   const members = route.members
-  if (!members) return { errors, warnings: [] }
+  if (!members) return { errors, warnings }
 
   for (const member of members) {
     const kind = `${member.type} ${member.ref}`
@@ -47,5 +83,6 @@ export function checkStructure(route: RouteSource): TagIssues {
   if (served.length > 0 && (EXIT_ONLY_ROLES.has(served[0].role) || ENTRY_ONLY_ROLES.has(served[served.length - 1].role))) {
     errors.push('X-10: First stop or platform is exit-only, or last is entry-only.')
   }
-  return { errors, warnings: [] }
+  checkRouteEnds(members, warnings)
+  return { errors, warnings }
 }

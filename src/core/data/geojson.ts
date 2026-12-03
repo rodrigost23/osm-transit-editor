@@ -39,6 +39,8 @@ export interface RouteMember {
   role: string
   /** The public_transport tag of the member object. Missing when the object was not loaded. */
   publicTransport?: string
+  /** For a way: its node ids in order. Empty when the way was not loaded. Missing in data saved by older versions. */
+  nodes?: number[]
 }
 
 /** A rail route, with its full line geometry as [lon, lat] pairs. */
