@@ -101,6 +101,14 @@ export class RouteChangeTracker {
   }
 }
 
+/** The most dots a capsule shows. Lines beyond them are counted in a "+N" slot, so a busy station stays readable. */
+export const MAX_PILL_DOTS = 4
+
+/** The name of the image of a capsule: its dot colours, then the number of lines not shown. */
+export function pillImageName(colours: readonly string[], extra = 0): string {
+  return `station-pill-${colours.join('-')}${extra > 0 ? `-plus${extra}` : ''}`
+}
+
 /** The name of the image of a station dot in the given colours, the line drawn on top. */
 export function dotImageName(colours: readonly string[]): string {
   return `dot-${colours.join('-')}`
@@ -432,9 +440,11 @@ export interface SharedStationProperties {
   /** The colours of the first two lines that serve the station, in line order. */
   colourA: string
   colourB: string
-  /** The colours of every line that serves the station, in line order: the colours of its capsule. */
+  /** The colours of the lines that serve the station, in line order, up to MAX_PILL_DOTS: the dots of its capsule. */
   colours: string[]
-  /** The name of the station's shape image, from its colours. */
+  /** How many more lines serve the station than the dots shown: drawn as "+N" at the end of the capsule. */
+  extra: number
+  /** The name of the station's shape image, from its colours and extra. */
   image: string
   /** The line keys of every line serving the station, as in stopsToGeoJSON. */
   lines: string[]
@@ -485,11 +495,14 @@ export function sharedStationsToGeoJSON(routes: readonly RouteSource[], zoom = 1
   const features = []
   for (const [identity, station] of stations.entries()) {
     if (station.lines.size < 2) continue
-    const [first, second] = [...station.lines.values()]
-    const colours = [...station.lines.values()].map((line) => line.colour)
-    // Each end of the shape sits on the drawn line of its colour, so the axis runs from one line to the other.
+    const served = [...station.lines.keys()]
+    const [first, last] = [station.lines.get(served[0])!, station.lines.get(served.at(-1)!)!]
+    const allColours = served.map((line) => station.lines.get(line)!.colour)
+    const colours = allColours.slice(0, MAX_PILL_DOTS)
+    const extra = allColours.length - colours.length
+    // Each end of the shape sits on the drawn line of its colour, so the axis runs from the first line to the last.
     const a = nearestDrawnPoint(first.drawn, [station.lon, station.lat])
-    const b = nearestDrawnPoint(second.drawn, [station.lon, station.lat])
+    const b = nearestDrawnPoint(last.drawn, [station.lon, station.lat])
     const midLon = (a[0] + b[0]) / 2
     const midLat = (a[1] + b[1]) / 2
     const cos = Math.cos((midLat * Math.PI) / 180)
@@ -498,18 +511,20 @@ export function sharedStationsToGeoJSON(routes: readonly RouteSource[], zoom = 1
     const separation = Math.hypot(dx, dy)
     const unitsPerPixel = (360 / (512 * 2 ** zoom)) * cos
     // The two lines coincide where they share one lane: the axis is then across the track, from the track itself.
+    // Only the routes that stop here give the direction: the others may pass nearby on another track.
     const angle =
       separation < unitsPerPixel / 2
-        ? trackAngle(mains.map((main) => main.route), station.lon, station.lat)
+        ? trackAngle(served.map((line) => mains[line].route), station.lon, station.lat)
         : (Math.atan2(dy, dx) * 180) / Math.PI
     features.push({
       type: 'Feature' as const,
       geometry: { type: 'Point' as const, coordinates: [midLon, midLat] as [number, number] },
       properties: {
         colourA: first.colour,
-        colourB: second.colour,
+        colourB: last.colour,
         colours,
-        image: `station-pill-${colours.join('-')}`,
+        extra,
+        image: pillImageName(colours, extra),
         name: names.get(identity) ?? '',
         angle,
         lines: [...station.lines.keys()].map((line) => lineKey(mains[line].route)),

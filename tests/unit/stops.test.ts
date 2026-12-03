@@ -347,3 +347,20 @@ describe('stationDetails', () => {
     expect(stationDetails([only], only, stop)).toEqual({ otherStops: [], platforms: [], otherPlatforms: [] })
   })
 })
+
+describe('sharedStationsToGeoJSON capsule limit', () => {
+  it('shows at most four dots, and counts the lines beyond them in extra', () => {
+    const colours = ['#f00', '#0f0', '#00f', '#ff0', '#0ff', '#f0f']
+    const routes: RouteSource[] = colours.map((colour, index) => ({
+      id: index + 1,
+      tags: { ref: `L${index}`, colour },
+      lines: [[[0, index * 0.0001], [1, index * 0.0001]]],
+      ways: [index + 100],
+      stops: [{ key: `s${index}`, name: 'Hub', lat: 0, lon: 0.5 }],
+    }))
+    const [feature] = sharedStationsToGeoJSON(routes).features
+    expect(feature.properties.colours).toHaveLength(4)
+    expect(feature.properties.extra).toBe(2)
+    expect(feature.properties.image).toBe('station-pill-#f00-#0f0-#00f-#ff0-plus2')
+  })
+})

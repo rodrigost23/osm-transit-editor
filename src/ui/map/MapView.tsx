@@ -30,7 +30,7 @@ import { cameraPadding, NO_PADDING } from '@/core/map/padding'
 import { LOCATE_TIMEOUT_MS, LOCATE_ZOOM, locateErrorMessage } from '@/core/map/locate'
 import { baseStyleUrl } from './base-style'
 import type { DraftView } from '@/ui/edits/useDrafts'
-import { ensurePillImage } from './station-pill'
+import { ensurePillImages } from './station-pill'
 import { ensureDotImage } from './dot-image'
 import { ensureArrowImage } from './arrow-image'
 import { arrowRoutes, arrowsToGeoJSON, unselectedArrowRoutes } from '@/core/data/arrows'
@@ -357,7 +357,7 @@ export function MapView({
       platforms?.setData(platformsToGeoJSON(routes))
       platformAreas?.setData(platformAreasToGeoJSON(routes))
       const shared = sharedStationsToGeoJSON(routes, map.getZoom())
-      for (const station of shared.features) ensurePillImage(map, station.properties.colours)
+      ensurePillImages(map, shared.features)
       pills?.setData(shared)
       publishVisible()
     }
@@ -569,7 +569,7 @@ export function MapView({
     map.on('zoomend', () => {
       if (shownRoutes.length > 0) map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID)?.setData(withCasing(overviewLines(map, shownRoutes)))
       const shared = sharedStationsToGeoJSON(shownRoutes, map.getZoom())
-      for (const station of shared.features) ensurePillImage(map, station.properties.colours)
+      ensurePillImages(map, shared.features)
       map.getSource<maplibregl.GeoJSONSource>(PILL_SOURCE_ID)?.setData(shared)
     })
     map.on('load', () => {
