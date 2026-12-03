@@ -111,12 +111,8 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
                 · {variants.length} route{variants.length === 1 ? '' : 's'}
               </span>
             }
-            trailing={
-              <>
-                <ReloadButton loading={reloading} onClick={onReload} />
-                <NetworkLogo tags={header.tags} size={24} className="mt-0.5 flex-none self-center object-contain" />
-              </>
-            }
+            backTrailing={<ReloadButton loading={reloading} onClick={onReload} />}
+            trailing={<NetworkLogo tags={header.tags} size={24} className="mt-0.5 flex-none self-center object-contain" />}
           />
         }
       >
@@ -167,6 +163,7 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
       header={
         <PanelHeader
           back={{ label: displayLineName(header), onClick: onCloseRoute }}
+          backTrailing={<ReloadButton loading={reloading} onClick={onReload} />}
           leading={<LineBadge colour={colour} reference={header.tags.ref || '?'} className="mt-0.5 min-w-7 text-[13px]" />}
           title={directionLabel(current)}
           subtitle={
@@ -176,7 +173,6 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
           }
           trailing={
             <>
-              <ReloadButton loading={reloading} onClick={onReload} />
               {reverse && (
                 <Button size="icon" variant="neutral" aria-label="Reverse direction" title="Reverse direction" onClick={() => onOpenRoute(reverse)}>
                   <ArrowLeftRight className="size-4" aria-hidden />
