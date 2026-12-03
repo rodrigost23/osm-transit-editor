@@ -1,7 +1,7 @@
 import { resolveColour } from './colour'
 import { groupLines, lineKey } from './lines'
-import { smoothOffsets } from './lanes'
-import { fromPixels, laneLayout, type Run } from './parallel'
+import { offsetCoordinates, smoothOffsets } from './lanes'
+import { laneLayout, type Run } from './parallel'
 
 /** A station or platform of a route, as one point. */
 export interface Stop {
@@ -413,19 +413,38 @@ export function linesToGeoJSON(routes: readonly RouteSource[], zoom = 12): Overv
     }
   }
   const runs: Run[] = parts.map((part) => ({ line: lineKey(part.first), colour: part.colour, coordinates: part.coordinates }))
-  // Where each sample of each piece is drawn, and the width it is drawn at.
-  const { widths, anchors } = laneLayout(runs, zoom)
+  // The offset of each piece along its length, to the right of its own direction.
+  const { offsets: profiles, widths } = laneLayout(runs, zoom)
+  // Where two pieces of a line meet, each looks at the lane the other is in, so the line changes lane
+  // smoothly across the joint instead of jumping. A piece drawn the other way round at the joint has its
+  // right on the other side, so its offset is turned over.
+  const ends = new Map<string, { piece: number; offset: number; atStart: boolean }[]>()
+  const endKey = (index: number, point: [number, number]) => `${runs[index].line}|${point[0]},${point[1]}`
+  parts.forEach((part, index) => {
+    const profile = profiles[index]
+    const firstPoint = part.coordinates[0]
+    const lastPoint = part.coordinates[part.coordinates.length - 1]
+    for (const [point, offset, atStart] of [[firstPoint, profile[0], true], [lastPoint, profile[profile.length - 1], false]] as const) {
+      const key = endKey(index, point)
+      ends.set(key, [...(ends.get(key) ?? []), { piece: index, offset, atStart }])
+    }
+  })
+  const beyond = (index: number, point: [number, number], own: number, atStart: boolean) => {
+    const others = (ends.get(endKey(index, point)) ?? []).filter((end) => end.piece !== index)
+    // Pieces meeting at a joint run the same way through it when one starts where the other ends.
+    return others.length === 0 ? own : others.reduce((sum, end) => sum + (end.atStart !== atStart ? end.offset : -end.offset), 0) / others.length
+  }
   const features: OverviewFeature[] = parts.flatMap((part, index) => {
     const first = part.first
+    const profile = profiles[index]
+    const last = part.coordinates[part.coordinates.length - 1]
+    const smooth = smoothOffsets(
+      profile,
+      beyond(index, part.coordinates[0], profile[0], true),
+      beyond(index, last, profile[profile.length - 1], false),
+    )
     const width = smoothOffsets(widths[index], widths[index][0], widths[index][widths[index].length - 1]).map((value) => Math.round(value * 2) / 2)
-    const anchor = anchors[index]
-    const alone = anchor.every((point) => point.nx === 0 && point.ny === 0)
-    // The line is drawn along the made-up line of its track, moved to its lane: the lane changes along a ramp.
-    const lanes = smoothOffsets(anchor.map((point) => point.lane), anchor[0].lane, anchor[anchor.length - 1].lane)
-    const line: [number, number][] =
-      alone && width.every((value) => value === width[0])
-        ? part.coordinates
-        : anchor.map((point, at) => fromPixels([point.x + point.nx * (point.shift + lanes[at]), point.y + point.ny * (point.shift + lanes[at])], zoom))
+    const line = offsetCoordinates(part.coordinates, zoom, smooth, width.some((value) => value !== width[0]))
     // One feature for each stretch drawn at one width; neighbouring stretches share their end point.
     if (width.every((value) => value === width[0])) {
       return [{ type: 'Feature' as const, geometry: { type: 'LineString' as const, coordinates: line }, properties: { relationId: first.id, lineKey: lineKey(first), ref: first.tags.ref ?? '', name: first.tags.name ?? '', operator: first.tags.operator ?? '', colour: part.colour, colourValid: part.valid, offset: 0, width: width[0] } }]

@@ -49,19 +49,6 @@ export function laneOffset(index: number, count: number, spacing = LANE_SPACING)
 const MAX_BUNDLE = 10
 
 /**
- * Where a sample of a line is drawn: on the made-up line (the spine) of its track at (x, y), moved across it, along
- * the unit vector (nx, ny), by the centre of the lines there plus the lane of the line.
- */
-export interface Anchor {
-  x: number
-  y: number
-  nx: number
-  ny: number
-  shift: number
-  lane: number
-}
-
-/**
  * The width of a line, and the spacing of the lanes, where `count` lines run along one track at a zoom: thinner
  * the further out the map is, and thinner where many lines share the track so they fit in MAX_BUNDLE.
  */
@@ -72,8 +59,6 @@ export function laneWidth(zoom: number, count: number): number {
 
 /** How many samples either side of a sample the lines of a stretch are counted over, so the lanes do not flicker. */
 const REACH = 3
-/** How much closer, in pixels, another spine has to be for a line to leave the one it is on. */
-const STICK = 4
 /** How many samples either side the centre of the lines on a spine is averaged over. */
 const SMOOTH = 5
 /** The direction runs are oriented by: east, a little south. */
@@ -96,7 +81,7 @@ export function laneProfiles(runs: readonly Run[], zoom: number): number[][] {
 }
 
 /** The offsets of laneProfiles, and the width each run is drawn at, at the same samples. */
-export function laneLayout(runs: readonly Run[], zoom: number): { offsets: number[][]; widths: number[][]; anchors: Anchor[][] } {
+export function laneLayout(runs: readonly Run[], zoom: number): { offsets: number[][]; widths: number[][] } {
   const samples: Sample[] = []
   const indices: number[][] = runs.map(() => [])
   runs.forEach((run, index) => {
@@ -142,7 +127,6 @@ export function laneLayout(runs: readonly Run[], zoom: number): { offsets: numbe
   const across = new Array<number>(samples.length).fill(0)
   const order = runs.map((_, index) => index).sort((a, b) => indices[b].length - indices[a].length || a - b)
   for (const run of order) {
-    let lastRun = -1
     for (const index of indices[run]) {
       const sample = samples[index]
       if (sample.ux === 0 && sample.uy === 0) { spineOf[index] = index; continue }
@@ -155,13 +139,11 @@ export function laneLayout(runs: readonly Run[], zoom: number): { offsets: numbe
             const spine = samples[other]
             if (spine.run === run) continue
             if (Math.abs(spine.ux * sample.ux + spine.uy * sample.uy) < COS_PARALLEL) continue
-            // A line stays on the spine it was on, unless another is clearly closer: it does not hop between tracks.
-            const distance = Math.hypot(spine.x - sample.x, spine.y - sample.y) - (spine.run === lastRun ? STICK : 0)
+            const distance = Math.hypot(spine.x - sample.x, spine.y - sample.y)
             if (distance < bestDistance) [best, bestDistance] = [other, distance]
           }
         }
       }
-      lastRun = best >= 0 ? samples[best].run : -1
       if (best >= 0) {
         spineOf[index] = best
         const spine = samples[best]
@@ -274,22 +256,5 @@ export function laneLayout(runs: readonly Run[], zoom: number): { offsets: numbe
       return (target - across[index]) * along + 0
     }),
   )
-  const anchors: Anchor[][] = indices.map((run) =>
-    run.map((index) => {
-      const spine = spineOf[index]
-      const sample = samples[index]
-      const ranks = lane.get(spine)
-      if (!ranks || count.get(spine)! < 2 || (sample.ux === 0 && sample.uy === 0)) return { x: sample.x, y: sample.y, nx: 0, ny: 0, shift: 0, lane: 0 }
-      const [ax, ay] = axis(spine)
-      return {
-        x: samples[spine].x,
-        y: samples[spine].y,
-        nx: -ay,
-        ny: ax,
-        shift: centre.get(spine)!,
-        lane: laneOffset(ranks.get(lineOf[sample.run]) ?? 0, count.get(spine)!, widthAt(index)),
-      }
-    }),
-  )
-  return { offsets, widths, anchors }
+  return { offsets, widths }
 }
