@@ -3,7 +3,7 @@ import { linesToGeoJSON, type RouteSource } from '@/core/data/geojson'
 import { OFFSET_STEP, profileParts, smoothOffsets } from '@/core/data/lanes'
 import { LANE_SPACING } from '@/core/data/parallel'
 
-const ZOOM = 12
+const ZOOM = 13
 // One pixel at the equator, in degrees, at ZOOM.
 const PIXEL = 360 / (512 * 2 ** ZOOM)
 const HALF = LANE_SPACING / 2
@@ -25,14 +25,23 @@ function drawn(routes: RouteSource[], ref: string): Drawn {
   return linesToGeoJSON(routes, ZOOM).features.filter((feature) => feature.properties.ref === ref)
 }
 
-/** The offset of the part of a line drawn at a longitude. */
+/** The latitude of a polyline at a longitude, and which way it runs there (1 east, -1 west). */
+function latitudeAt(points: readonly Point[], lon: number): { lat: number; direction: number } | undefined {
+  for (let at = 1; at < points.length; at++) {
+    const [a, b] = [points[at - 1], points[at]]
+    if (Math.min(a[0], b[0]) <= lon && lon <= Math.max(a[0], b[0]) && a[0] !== b[0]) {
+      return { lat: a[1] + ((b[1] - a[1]) * (lon - a[0])) / (b[0] - a[0]), direction: b[0] > a[0] ? 1 : -1 }
+    }
+  }
+  return undefined
+}
+
+/** How far, in pixels, the line drawn at a longitude lies to the right of its own track there. */
 function offsetAt(routes: RouteSource[], ref: string, lon: number): number {
-  const feature = drawn(routes, ref).find(({ geometry }) => {
-    const lons = geometry.coordinates.map(([x]) => x)
-    return Math.min(...lons) <= lon && lon <= Math.max(...lons)
-  })
-  if (!feature) throw new Error(`nothing drawn at ${lon}`)
-  return feature.properties.offset
+  const original = routes.find((candidate) => candidate.tags.ref === ref)!.lines.map((line) => latitudeAt(line, lon)).find((found) => found)
+  const feature = drawn(routes, ref).map((item) => latitudeAt(item.geometry.coordinates, lon)).find((found) => found)
+  if (!original || !feature) throw new Error(`nothing drawn at ${lon}`)
+  return Math.round(((original.lat - feature.lat) / PIXEL) * original.direction * 2) / 2 + 0
 }
 
 describe('smoothOffsets', () => {
@@ -142,12 +151,12 @@ describe('lanes along lines', () => {
     const red = route(1, 'R', [[[0, 0], [1, 0]]], [1])
     const green = route(2, 'G', [[[0, 0], [0.5, 0]], [[0.5, 0], [1, 0]]], [2, 3])
     const features = drawn([red, green], 'G')
-    expect(features[0].geometry.coordinates[0]).toEqual([0, 0])
-    expect(features.at(-1)!.geometry.coordinates.at(-1)).toEqual([1, 0])
+    expect(features[0].geometry.coordinates[0][0]).toBeCloseTo(0, 6)
+    expect(features.at(-1)!.geometry.coordinates.at(-1)![0]).toBeCloseTo(1, 6)
     for (const feature of features) expect(feature.geometry.coordinates.length).toBeGreaterThanOrEqual(2)
-    // The two pieces of the green line meet at the same point, in about the same lane.
-    const [left] = features.filter(({ geometry }) => geometry.coordinates.at(-1)![0] === 0.5)
-    const [right] = features.filter(({ geometry }) => geometry.coordinates[0][0] === 0.5)
-    expect(left.properties.offset).toBe(right.properties.offset)
+    // The two pieces of the green line meet in about the same place, in the same lane.
+    const [left] = features.filter(({ geometry }) => Math.abs(geometry.coordinates.at(-1)![0] - 0.5) < PIXEL)
+    const [right] = features.filter(({ geometry }) => Math.abs(geometry.coordinates[0][0] - 0.5) < PIXEL)
+    expect(Math.abs(left.geometry.coordinates.at(-1)![1] - right.geometry.coordinates[0][1])).toBeLessThan(PIXEL)
   })
 })

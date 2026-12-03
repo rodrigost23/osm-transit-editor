@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LANE_SPACING, SAMPLE_STEP, laneOffset, laneProfiles, toPixels, type Run } from '@/core/data/parallel'
 
-const ZOOM = 12
+const ZOOM = 13
 // One pixel at the equator, in degrees, at ZOOM.
 const PIXEL = 360 / (512 * 2 ** ZOOM)
 const HALF = LANE_SPACING / 2
