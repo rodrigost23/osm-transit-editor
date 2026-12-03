@@ -30,7 +30,7 @@ import { cameraPadding, NO_PADDING } from '@/core/map/padding'
 import { LOCATE_TIMEOUT_MS, LOCATE_ZOOM, locateErrorMessage } from '@/core/map/locate'
 import { baseStyleUrl } from './base-style'
 import type { DraftView } from '@/ui/edits/useDrafts'
-import { ensurePillImage } from './station-pill'
+import { ensurePillImages } from './station-pill'
 import { ensureDotImage } from './dot-image'
 import { ensureArrowImage } from './arrow-image'
 import { arrowRoutes, arrowsToGeoJSON, unselectedArrowRoutes } from '@/core/data/arrows'
@@ -357,7 +357,7 @@ export function MapView({
       platforms?.setData(platformsToGeoJSON(routes))
       platformAreas?.setData(platformAreasToGeoJSON(routes))
       const shared = sharedStationsToGeoJSON(routes, map.getZoom())
-      for (const station of shared.features) ensurePillImage(map, station.properties.colours)
+      ensurePillImages(map, shared.features)
       pills?.setData(shared)
       publishVisible()
     }
@@ -564,14 +564,17 @@ export function MapView({
       map.setPaintProperty(STOP_LABEL_ID, 'text-opacity', stationOpacity)
     }
 
-    // Stations and the zoomed-out lines depend on the zoom, so they are computed again at each zoom.
+    // The zoomed-out lines and the capsules depend on the zoom, so they are computed again at each zoom.
+    // Stops and platforms do not depend on it, so they are only computed when the routes change.
+    // Only a change of the whole zoom level counts: between two levels the drawing stays as it is.
+    let zoomStep = Math.floor(map.getZoom())
     map.on('zoomend', () => {
-      map.getSource<maplibregl.GeoJSONSource>(STOP_SOURCE_ID)?.setData(stopsWithImages(map, stopsToGeoJSON(shownRoutes)))
-      map.getSource<maplibregl.GeoJSONSource>(PLATFORM_SOURCE_ID)?.setData(platformsToGeoJSON(shownRoutes))
-      map.getSource<maplibregl.GeoJSONSource>(PLATFORM_AREA_SOURCE_ID)?.setData(platformAreasToGeoJSON(shownRoutes))
+      const step = Math.floor(map.getZoom())
+      if (step === zoomStep) return
+      zoomStep = step
       if (shownRoutes.length > 0) map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID)?.setData(withCasing(overviewLines(map, shownRoutes)))
       const shared = sharedStationsToGeoJSON(shownRoutes, map.getZoom())
-      for (const station of shared.features) ensurePillImage(map, station.properties.colours)
+      ensurePillImages(map, shared.features)
       map.getSource<maplibregl.GeoJSONSource>(PILL_SOURCE_ID)?.setData(shared)
     })
     map.on('load', () => {
@@ -668,16 +671,17 @@ export function MapView({
         layout: { 'line-cap': 'butt', 'line-join': 'round' },
         paint: { 'line-color': ['get', 'colour'], 'line-width': 5, 'line-dasharray': [2, 1.5] },
       }, CASING_LAYER_ID)
-      // Stations sit under the lines. Zoomed out, one dot per station served by one line; a station
-      // served by two or more lines is drawn as a capsule instead, so it never shows both. From
-      // STOP_MIN_ZOOM on, one dot per stop, so a station served by parallel tracks shows a dot on each.
+      // Stations sit under the lines. Zoomed out, one dot per station served by one line; a station served by
+      // two or more lines is drawn as a capsule instead, so it never shows both, and capsules that overlap
+      // leave the one with more lines. From STOP_MIN_ZOOM on, one dot per stop, so a station served by parallel
+      // tracks shows a dot on each.
       map.addLayer({
         id: STOP_LAYER_ID,
         type: 'circle',
         source: STOP_SOURCE_ID,
         minzoom: config.lineVisibleZoom,
         maxzoom: STOP_MIN_ZOOM,
-        filter: ['all', ['==', ['get', 'primary'], 'true'], ['<', ['length', ['get', 'lines']], 2]],
+        filter: ['all', ['==', ['get', 'primary'], 'true'], ['!=', ['get', 'pill'], 'true']],
         paint: {
           'circle-radius': STOP_RADIUS_ZOOMED,
           'circle-color': '#ffffff',
@@ -696,8 +700,11 @@ export function MapView({
           // The shape lies across the track, at the angle of the track at the station.
           'icon-rotate': ['get', 'angle'],
           'icon-rotation-alignment': 'map',
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
+          // Capsules that would overlap are not both drawn: the station with more lines is kept and the other
+          // is left out, so a crowded view shows fewer stations and a sparse one shows them all.
+          'icon-allow-overlap': false,
+          'icon-padding': 2,
+          'symbol-sort-key': ['-', 0, ['length', ['get', 'lines']]],
         },
       })
       // One dot per stop from STOP_MIN_ZOOM on, in the colour of the top line serving the station.

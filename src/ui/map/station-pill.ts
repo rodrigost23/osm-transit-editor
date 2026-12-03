@@ -1,4 +1,5 @@
 import type * as maplibregl from 'maplibre-gl'
+import { pillImageName } from '@/core/data/geojson'
 
 // Image size in pixels, at the pixel ratio below: the height is 8 CSS pixels, the width grows per line.
 const HEIGHT = 16
@@ -13,11 +14,6 @@ const BORDER = 2
 /** The width of the shape for a number of lines, in image pixels. */
 export function pillWidth(lines: number): number {
   return 2 * END_PADDING + (lines - 1) * DOT_SPACING + 2 * DOT_RADIUS
-}
-
-/** The name of the image for a station served by the given lines, one colour each, in line order. */
-export function pillImageName(colours: readonly string[]): string {
-  return `station-pill-${colours.join('-')}`
 }
 
 function pillPath(context: CanvasRenderingContext2D, x: number, y: number, width: number, height: number): void {
@@ -59,4 +55,15 @@ export function ensurePillImage(map: maplibregl.Map, colours: readonly string[])
   })
   map.addImage(name, context.getImageData(0, 0, width, HEIGHT), { pixelRatio: PIXEL_RATIO })
   return name
+}
+
+/**
+ * Makes sure the image of every capsule is on the map, and removes the capsule images no capsule uses any
+ * more, so the images do not pile up as stations change.
+ */
+export function ensurePillImages(map: maplibregl.Map, stations: readonly { properties: { colours: string[] } }[]): void {
+  const used = new Set(stations.map(({ properties }) => ensurePillImage(map, properties.colours)))
+  for (const name of map.listImages?.() ?? []) {
+    if (name.startsWith('station-pill-') && !used.has(name)) map.removeImage(name)
+  }
 }
