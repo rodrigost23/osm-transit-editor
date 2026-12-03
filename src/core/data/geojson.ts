@@ -1,6 +1,6 @@
 import { resolveColour } from './colour'
 import { groupLines, lineKey } from './lines'
-import { canonicalSign, profileParts, smoothOffsets } from './lanes'
+import { profileParts, smoothOffsets } from './lanes'
 import { laneProfiles, type Run } from './parallel'
 
 /** A station or platform of a route, as one point. */
@@ -411,32 +411,37 @@ export function linesToGeoJSON(routes: readonly RouteSource[], zoom = 12): Overv
     }
   }
   const runs: Run[] = parts.map((part) => ({ line: lineKey(part.first), colour: part.colour, coordinates: part.coordinates }))
-  // The lane of each piece along its length, in the frame where every piece is drawn from west to east.
+  // The offset of each piece along its length, to the right of its own direction.
   const profiles = laneProfiles(runs, zoom)
   // Where two pieces of a line meet, each looks at the lane the other is in, so the line changes lane
-  // smoothly across the joint instead of jumping.
-  const ends = new Map<string, { piece: number; offset: number }[]>()
+  // smoothly across the joint instead of jumping. A piece drawn the other way round at the joint has its
+  // right on the other side, so its offset is turned over.
+  const ends = new Map<string, { piece: number; offset: number; atStart: boolean }[]>()
   const endKey = (index: number, point: [number, number]) => `${runs[index].line}|${point[0]},${point[1]}`
   parts.forEach((part, index) => {
     const profile = profiles[index]
     const firstPoint = part.coordinates[0]
     const lastPoint = part.coordinates[part.coordinates.length - 1]
-    for (const [point, offset] of [[firstPoint, profile[0]], [lastPoint, profile[profile.length - 1]]] as const) {
+    for (const [point, offset, atStart] of [[firstPoint, profile[0], true], [lastPoint, profile[profile.length - 1], false]] as const) {
       const key = endKey(index, point)
-      ends.set(key, [...(ends.get(key) ?? []), { piece: index, offset }])
+      ends.set(key, [...(ends.get(key) ?? []), { piece: index, offset, atStart }])
     }
   })
-  const beyond = (index: number, point: [number, number], own: number) => {
+  const beyond = (index: number, point: [number, number], own: number, atStart: boolean) => {
     const others = (ends.get(endKey(index, point)) ?? []).filter((end) => end.piece !== index)
-    return others.length === 0 ? own : others.reduce((sum, end) => sum + end.offset, 0) / others.length
+    // Pieces meeting at a joint run the same way through it when one starts where the other ends.
+    return others.length === 0 ? own : others.reduce((sum, end) => sum + (end.atStart !== atStart ? end.offset : -end.offset), 0) / others.length
   }
   const features: OverviewFeature[] = parts.flatMap((part, index) => {
     const first = part.first
     const profile = profiles[index]
-    const sign = canonicalSign(part.coordinates, zoom)
     const last = part.coordinates[part.coordinates.length - 1]
-    const smooth = smoothOffsets(profile, beyond(index, part.coordinates[0], profile[0]), beyond(index, last, profile[profile.length - 1]))
-    return profileParts(part.coordinates, zoom, smooth.map((offset) => offset * sign)).map((piece) => ({
+    const smooth = smoothOffsets(
+      profile,
+      beyond(index, part.coordinates[0], profile[0], true),
+      beyond(index, last, profile[profile.length - 1], false),
+    )
+    return profileParts(part.coordinates, zoom, smooth).map((piece) => ({
       type: 'Feature' as const,
       geometry: { type: 'LineString' as const, coordinates: piece.coordinates },
       properties: {

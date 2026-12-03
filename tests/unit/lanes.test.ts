@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { linesToGeoJSON, type RouteSource } from '@/core/data/geojson'
-import { OFFSET_STEP, canonicalSign, profileParts, smoothOffsets } from '@/core/data/lanes'
+import { OFFSET_STEP, profileParts, smoothOffsets } from '@/core/data/lanes'
 import { LANE_SPACING } from '@/core/data/parallel'
 
 const ZOOM = 12
@@ -81,15 +81,6 @@ describe('profileParts', () => {
   })
 })
 
-describe('canonicalSign', () => {
-  it('is 1 going east, -1 going west, and decides straight north-south lines by their direction', () => {
-    expect(canonicalSign([[0, 0], [1, 0]], ZOOM)).toBe(1)
-    expect(canonicalSign([[1, 0], [0, 0]], ZOOM)).toBe(-1)
-    expect(canonicalSign([[0, 1], [0, 0]], ZOOM)).toBe(1)
-    expect(canonicalSign([[0, 0], [0, 1]], ZOOM)).toBe(-1)
-  })
-})
-
 describe('lanes along lines', () => {
   it('puts lines sharing one piece in two lanes, side by side, and a lone piece at the centre', () => {
     const red = route(1, 'R', [[[0, 0], [1, 0]], [[1, 0], [2, 0]]], [1, 2])
@@ -116,12 +107,13 @@ describe('lanes along lines', () => {
     expect(offsets.at(-1)).toBe(0)
   })
 
-  it('keeps the order of the lines in their lanes when one of three leaves the track', () => {
+  it('puts the line that leaves to one side in the lane on that side, so lines do not cross where they part', () => {
     const a = route(1, 'A', [[[0, 0], [1, 0]], [[1, 0], [2, 0]]], [1, 2])
     const b = route(2, 'B', [[[0, 0], [1, 0]], [[1, 0], [1.5, 0.3]]], [1, 3])
     const c = route(3, 'C', [[[0, 0], [1, 0]], [[1, 0], [2, 0]]], [1, 2])
     const routes = [a, b, c]
-    expect([offsetAt(routes, 'A', 0.5), offsetAt(routes, 'B', 0.5), offsetAt(routes, 'C', 0.5)]).toEqual([-LANE_SPACING, 0, LANE_SPACING])
+    // B leaves north (to the left going east), so it takes the north lane; A and C go on east, in name order.
+    expect([offsetAt(routes, 'A', 0.5), offsetAt(routes, 'B', 0.5), offsetAt(routes, 'C', 0.5)]).toEqual([0, -LANE_SPACING, LANE_SPACING])
     expect([offsetAt(routes, 'A', 1.5), offsetAt(routes, 'C', 1.5)]).toEqual([-HALF, HALF])
   })
 
@@ -133,15 +125,27 @@ describe('lanes along lines', () => {
     expect(offsetAt([east, west], 'W', 0.5)).toBe(-HALF)
   })
 
-  it('joins tracks mapped a few pixels apart, including a chain of three, and leaves distant ones alone', () => {
+  it('moves tracks mapped a few pixels apart, including a chain of three, onto lanes, and leaves distant ones alone', () => {
+    // Tracks 2 px apart: A lies 2 px south of B and C 2 px north, and each moves to its lane, 3 px apart.
     const lines = [
       route(1, 'A', [[[0, 0], [1, 0]]], [1]),
-      route(2, 'B', [[[0, 5 * PIXEL], [1, 5 * PIXEL]]], [2]),
-      route(3, 'C', [[[0, 10 * PIXEL], [1, 10 * PIXEL]]], [3]),
+      route(2, 'B', [[[0, 2 * PIXEL], [1, 2 * PIXEL]]], [2]),
+      route(3, 'C', [[[0, 4 * PIXEL], [1, 4 * PIXEL]]], [3]),
     ]
-    expect(lines.map((line) => offsetAt(lines, line.tags.ref!, 0.5))).toEqual([-LANE_SPACING, 0, LANE_SPACING])
+    // Going east, a positive offset is to the south: A, the southernmost, takes the last lane.
+    expect(lines.map((line) => offsetAt(lines, line.tags.ref!, 0.5))).toEqual([1, 0, -1])
     const far = route(4, 'F', [[[0, 60 * PIXEL], [1, 60 * PIXEL]]], [4])
     expect(offsetAt([...lines, far], 'F', 0.5)).toBe(0)
+  })
+
+  it('keeps tracks mapped apart in their real order, whatever the names', () => {
+    // The north track is named Z and the south one A: names would put A in the north lane.
+    const north = route(1, 'Z', [[[0, 2 * PIXEL], [1, 2 * PIXEL]]], [1])
+    const south = route(2, 'A', [[[0, 0], [1, 0]]], [2])
+    expect(offsetAt([north, south], 'Z', 0.5)).toBeLessThan(offsetAt([north, south], 'A', 0.5) + 3)
+    // Z is north of A by 2 px, and ends up in the north lane: its offset is smaller (more to the left).
+    expect(offsetAt([north, south], 'Z', 0.5)).toBe(-0.5)
+    expect(offsetAt([north, south], 'A', 0.5)).toBe(0.5)
   })
 
   it('draws every piece of a line from end to end, with no part left out or detached', () => {

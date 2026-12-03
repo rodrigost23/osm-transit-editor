@@ -12,18 +12,6 @@ export interface LanePart {
 }
 
 /**
- * 1 when a line is drawn from west to east (or from north to south when it runs straight along a meridian),
- * -1 when drawn the other way. Offsets are kept in the frame of the 1 direction, so lines digitised in
- * opposite directions along one track still take the same lane.
- */
-export function canonicalSign(coordinates: readonly [number, number][], zoom: number): 1 | -1 {
-  const [x0, y0] = toPixels(coordinates[0], zoom)
-  const [x1, y1] = toPixels(coordinates[coordinates.length - 1], zoom)
-  const dx = x1 - x0
-  return dx > 0 || (dx === 0 && y1 - y0 >= 0) ? 1 : -1
-}
-
-/**
  * The offsets smoothed so a line moves between lanes along a ramp of about RAMP_LENGTH pixels instead of
  * jumping. `before` and `after` stand for what lies past the ends: the lane the neighbouring piece of the line
  * is in, so two pieces meeting end in about the same offset.

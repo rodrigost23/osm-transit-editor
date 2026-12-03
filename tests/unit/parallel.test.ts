@@ -40,18 +40,36 @@ describe('laneProfiles', () => {
     expect(long.length).toBe(Math.ceil(total / SAMPLE_STEP) + 1)
   })
 
-  it('joins a chain of tracks a few pixels apart, each a lane, when only the neighbours are close', () => {
+  it('moves a chain of tracks a few pixels apart onto lanes, when only the neighbours are close', () => {
+    // Tracks 2 px apart, from south (a) to north (c): each is moved so the three end up one lane apart.
     const profiles = laneProfiles(
-      [run('a', [[0, 0], [1, 0]]), run('b', [[0, 5 * PIXEL], [1, 5 * PIXEL]]), run('c', [[0, 10 * PIXEL], [1, 10 * PIXEL]])],
+      [run('a', [[0, 0], [1, 0]]), run('b', [[0, 2 * PIXEL], [1, 2 * PIXEL]]), run('c', [[0, 4 * PIXEL], [1, 4 * PIXEL]])],
       ZOOM,
     )
-    expect(profiles.map((profile) => profile[10])).toEqual([-LANE_SPACING, 0, LANE_SPACING])
+    profiles.map((profile) => profile[10]).forEach((offset, at) => expect(offset).toBeCloseTo([1, 0, -1][at], 6))
+  })
+
+  it('pulls tracks that are further apart only part of the way, up to none at MERGE_DISTANCE', () => {
+    const near = laneProfiles([run('a', [[0, 0], [1, 0]]), run('b', [[0, 5 * PIXEL], [1, 5 * PIXEL]])], ZOOM)
+    // 5 px apart, each 2.5 px from the centre and 1.5 px from its lane: pulled 3/4 of the 1 px between them.
+    expect(near[0][10]).toBeCloseTo(-0.75, 1)
+    const edge = laneProfiles([run('a', [[0, 0], [1, 0]]), run('b', [[0, 8 * PIXEL], [1, 8 * PIXEL]])], ZOOM)
+    expect(edge.flat().every((offset) => Math.abs(offset) < 0.05)).toBe(true)
   })
 
   it('takes opposite directions along one track as one track', () => {
     const [a, b] = laneProfiles([run('a', [[0, 0], [1, 0]]), run('b', [[1, 0], [0, 0]])], ZOOM)
+    // Offsets are to the right of each run's own direction, so equal values are opposite sides of the track.
     expect(a[10]).toBe(-HALF)
-    expect(b[10]).toBe(HALF)
+    expect(b[10]).toBe(-HALF)
+  })
+
+  it('puts a line that leaves to the north in the north lane, whatever the names', () => {
+    const [stays, leaves] = laneProfiles(
+      [run('a', [[0, 0], [2, 0]]), run('b', [[0, 0], [1, 0]]), run('b', [[1, 0], [1.5, 0.3]])],
+      ZOOM,
+    ).slice(0, 3).map((profile) => profile[2])
+    expect(leaves).toBeLessThan(stays)
   })
 
   it('gives a run with no length two samples and no lane', () => {

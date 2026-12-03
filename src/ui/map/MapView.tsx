@@ -566,13 +566,19 @@ export function MapView({
 
     // The zoomed-out lines and the capsules depend on the zoom, so they are computed again at each zoom.
     // Stops and platforms do not depend on it, so they are only computed when the routes change.
-    // Only a change of the whole zoom level counts: between two levels the drawing stays as it is.
+    // The lanes of the zoomed-out lines are in screen pixels, so they are computed again every quarter of a zoom
+    // level; the capsules only when the whole level changes, and between two steps the drawing stays as it is.
+    let lineStep = Math.floor(map.getZoom() * 4)
     let zoomStep = Math.floor(map.getZoom())
     map.on('zoomend', () => {
+      const quarter = Math.floor(map.getZoom() * 4)
+      if (quarter !== lineStep) {
+        lineStep = quarter
+        if (shownRoutes.length > 0) map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID)?.setData(withCasing(overviewLines(map, shownRoutes)))
+      }
       const step = Math.floor(map.getZoom())
       if (step === zoomStep) return
       zoomStep = step
-      if (shownRoutes.length > 0) map.getSource<maplibregl.GeoJSONSource>(OVERVIEW_SOURCE_ID)?.setData(withCasing(overviewLines(map, shownRoutes)))
       const shared = sharedStationsToGeoJSON(shownRoutes, map.getZoom())
       ensurePillImages(map, shared.features)
       map.getSource<maplibregl.GeoJSONSource>(PILL_SOURCE_ID)?.setData(shared)
@@ -626,8 +632,8 @@ export function MapView({
       })
       // Lit lines on top: the same lines again, filtered to the selected and hovered ones, at full opacity.
       const noneLit: maplibregl.FilterSpecification = ['==', 1, 0]
-      map.addLayer({ id: LIT_OVERVIEW_CASING_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 4 } })
-      map.addLayer({ id: LIT_OVERVIEW_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': 3 } })
+      map.addLayer({ id: LIT_OVERVIEW_CASING_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 4, 'line-offset': ['get', 'offset'] } })
+      map.addLayer({ id: LIT_OVERVIEW_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': 3, 'line-offset': ['get', 'offset'] } })
       map.addLayer({ id: LIT_CASING_LAYER_ID, type: 'line', source: CASING_SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 6 } })
       map.addLayer({ id: LIT_LAYER_ID, type: 'line', source: SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': 4 } })
       // Direction arrows of the selected route, drawn along its line on top of the lines.
