@@ -17,6 +17,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/ui/components/ui/tabs'
 import { Badge } from '@/ui/components/ui/badge'
 import { PanelShell } from './PanelShell'
 import { PanelHeader } from './PanelHeader'
+import { ReloadButton } from './ReloadButton'
 import { PanelMessage } from './PanelMessage'
 import { TagsForm, type TagsFormProps } from './TagsForm'
 import { osmLink } from './osm-link'
@@ -43,13 +44,16 @@ export interface LineViewProps {
   onCloseRoute: () => void
   onChooseStop: (stop: Stop) => void
   onBack: () => void
+  /** Fetches this line again from the OSM API. */
+  onReload: () => void
+  reloading: boolean
   /** The server's tags for a relation before its pending edits, or undefined. */
   baseOf: (relationId: number) => Record<string, string> | undefined
   /** Applies tags to a relation as an edit. The same coalesce key joins consecutive edits into one undo step. */
   onEdit: (relationId: number, current: Record<string, string>, tags: Record<string, string>, coalesce: string | null, name: string) => void
 }
 
-export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute, onChooseStop, onBack, baseOf, onEdit }: LineViewProps) {
+export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute, onChooseStop, onBack, onReload, reloading, baseOf, onEdit }: LineViewProps) {
   const [lineTab, setLineTab] = useState<LineTab>('routes')
   const [section, setSection] = useState<Section>('stations')
   const [alsoRoutes, setAlsoRoutes] = useState(true)
@@ -107,7 +111,12 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
                 · {variants.length} route{variants.length === 1 ? '' : 's'}
               </span>
             }
-            trailing={<NetworkLogo tags={header.tags} size={24} className="mt-0.5 flex-none self-center object-contain" />}
+            trailing={
+              <>
+                <ReloadButton loading={reloading} onClick={onReload} />
+                <NetworkLogo tags={header.tags} size={24} className="mt-0.5 flex-none self-center object-contain" />
+              </>
+            }
           />
         }
       >
@@ -167,6 +176,7 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
           }
           trailing={
             <>
+              <ReloadButton loading={reloading} onClick={onReload} />
               {reverse && (
                 <Button size="icon" variant="neutral" aria-label="Reverse direction" title="Reverse direction" onClick={() => onOpenRoute(reverse)}>
                   <ArrowLeftRight className="size-4" aria-hidden />

@@ -43,6 +43,8 @@ export function StartScreen() {
   const cacheRef = useRef<(id: number, tags: Record<string, string>, persist: boolean, version?: number) => Promise<void>>(() => Promise.resolve())
   // Set by the map: fetches one route from the OSM API again, keeping the pending edits on top.
   const refreshItemRef = useRef<(id: number) => void>(() => {})
+  const reloadLineRef = useRef<(id: number) => Promise<void>>(async () => {})
+  const [lineReloading, setLineReloading] = useState(false)
   // Pending tag edits. Each one is drawn on the map and in the lists as soon as it is made.
   const [changesOpen, setChangesOpen] = useState(false)
   // Whether the review and save dialog is open.
@@ -114,6 +116,7 @@ export function StartScreen() {
         reloadRef={reloadRef}
         cacheRef={cacheRef}
         refreshItemRef={refreshItemRef}
+        reloadLineRef={reloadLineRef}
         draftRef={draftRef}
         viewRef={viewRef}
         hiddenModes={hiddenModes}
@@ -161,6 +164,11 @@ export function StartScreen() {
           onBack={() => {
             setSelectedStop(null)
             selectLine(null)
+          }}
+          reloading={lineReloading}
+          onReload={() => {
+            setLineReloading(true)
+            void reloadLineRef.current(selectedRoute.id).finally(() => setLineReloading(false))
           }}
           baseOf={(id) => drafts.pending.find((change) => change.relationId === id)?.base}
           onEdit={drafts.edit}

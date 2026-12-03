@@ -6,7 +6,7 @@ import { displayLineName } from '@/ui/format'
 import { LineBadge } from '@/ui/components/LineBadge'
 import { NetworkLogo } from '@/ui/components/NetworkLogo'
 import { ModeIcon } from '@/ui/components/ModeIcon'
-import { Button } from '@/ui/components/ui/button'
+import { ReloadButton } from './ReloadButton'
 import { PanelShell } from './PanelShell'
 import { PanelHeader } from './PanelHeader'
 import { PanelBody } from './PanelBody'
@@ -50,16 +50,7 @@ export function LinesView({
           title="Lines on screen"
           subtitle={`${lines.length} lines`}
           trailing={
-            <Button variant="ghost" size="sm" aria-busy={loading} onClick={onReload}>
-              {loading ? (
-                <>
-                  <span aria-hidden className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />
-                  Loading…
-                </>
-              ) : (
-                '↻ Reload'
-              )}
-            </Button>
+            <ReloadButton loading={loading} onClick={onReload} />
           }
         />
       }

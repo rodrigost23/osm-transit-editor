@@ -201,6 +201,8 @@ interface MapViewProps {
   cacheRef: { current: (id: number, tags: Record<string, string>, persist: boolean, version?: number) => Promise<void> }
   /** Set by the map: fetches one route from the OSM API again, so its tags are current. Pending edits stay on top. */
   refreshItemRef: { current: (id: number) => void }
+  /** Set by the map to fetch the selected line again from the OSM API, with its route_master and routes. */
+  reloadLineRef: { current: (id: number) => Promise<void> }
   /** The pending edits: their tags replace the loaded ones, and edits the server outdated are dropped. */
   draftRef: { current: DraftView }
   /** Set by the map to read its current view, the one to return to when a line is closed. */
@@ -226,6 +228,7 @@ export function MapView({
   reloadRef,
   cacheRef,
   refreshItemRef,
+  reloadLineRef,
   draftRef,
   viewRef,
   hiddenModes,
@@ -459,6 +462,16 @@ export function MapView({
           redraw.current()
         })
         .catch((error: unknown) => console.error(`Could not refresh line ${id}:`, error))
+    }
+    reloadLineRef.current = async (id) => {
+      const selected = seen.get(id)
+      if (!selected) return
+      const key = lineKey(selected)
+      const ids = [...seen.values()].filter((route) => lineKey(route) === key).map((route) => route.id)
+      const routes = await loader.reloadLine(ids, selected.master?.id, new AbortController().signal)
+      for (const route of routes) seen.set(route.id, adopt(route))
+      setKnown([...seen.values()])
+      redraw.current()
     }
     cacheRef.current = (id, tags, persist, version) => {
       const route = seen.get(id)
@@ -835,7 +848,7 @@ export function MapView({
       marker?.remove()
       map.remove()
     }
-  }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef, cacheRef, refreshItemRef, draftRef, viewRef, setModesOnMap, setLoading])
+  }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef, cacheRef, refreshItemRef, reloadLineRef, draftRef, viewRef, setModesOnMap, setLoading])
 
   // A place or line chosen in the search moves the map there. The map then loads the lines of the new view.
   useEffect(() => {

@@ -598,6 +598,37 @@ export class RouteLoader {
     return value
   }
 
+  /**
+   * Fetches a line again from the OSM API alone, never the Overpass mirrors: the given routes, plus the routes
+   * the line's route_master lists. Saved copies are replaced. A route that cannot be fetched is left out.
+   */
+  async reloadLine(routeIds: number[], masterId: number | undefined, signal: AbortSignal): Promise<RouteSource[]> {
+    const index = await this.ready()
+    const ids = new Set(routeIds)
+    if (masterId !== undefined) {
+      try {
+        const master = parseOsmJson(await this.request(`${this.apiUrl}/api/0.6/relation/${masterId}.json`, signal)).relations.get(masterId)
+        for (const member of master?.members ?? []) if (member.type === 'relation') ids.add(member.ref)
+      } catch (error) {
+        if (signal.aborted) throw error
+      }
+    }
+    const fetchRoute = this.withMaster(async (id, s) => relationRoute(parseOsmJson(await this.request(relationFullUrl(this.apiUrl, id), s)), id))
+    const routes: RouteSource[] = []
+    for (const id of ids) {
+      try {
+        const route = await fetchRoute(id, signal)
+        await this.saveRoute(index, id, route, this.now())
+        routes.push(route)
+      } catch (error) {
+        if (signal.aborted) throw error
+        console.error(`Could not reload route ${id}:`, error)
+      }
+    }
+    await this.flush()
+    return routes
+  }
+
   /** The route as the server's copy should be read: a copy older than what this editor last saved gets the saved tags. */
   private reconcile(route: RouteSource): RouteSource {
     const saved = this.written.get(route.id)
