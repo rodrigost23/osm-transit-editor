@@ -10,9 +10,6 @@ const COS_PARALLEL = Math.cos((MAX_ANGLE * Math.PI) / 180)
 const WINDOW = 12
 /** Runs whose real positions across a corridor differ by less than this, in pixels, count as one track. */
 const SAME_TRACK = 1.5
-/** How many samples ahead and behind a corridor are looked at to see which way a line leaves it. */
-const LOOKAHEAD = 10
-
 /** Spacing between the lanes of lines running along one track, in screen pixels: the width of an overview line. */
 export const LANE_SPACING = 3
 
@@ -44,11 +41,6 @@ export function laneOffset(index: number, count: number): number {
   return (index - (count - 1) / 2) * LANE_SPACING
 }
 
-/** How strongly a sample is pulled onto the lanes of a corridor: full when the tracks nearly coincide, none at MERGE_DISTANCE. */
-function pull(distance: number): number {
-  return Math.max(0, Math.min(1, (MERGE_DISTANCE - distance) / (MERGE_DISTANCE / 2)))
-}
-
 /**
  * The offset, in screen pixels, of each run at samples spread evenly along it, one every SAMPLE_STEP pixels
  * or so, at a zoom: sample k of N lies at k / (N - 1) of the run's length. Offsets are to the right of the
@@ -58,9 +50,8 @@ function pull(distance: number): number {
  * run along one corridor: the lines of a corridor are those linked by a chain of such runs, along a short
  * stretch of it. A corridor stretch has its lines in lanes LANE_SPACING apart, centred on the corridor. The
  * order of the lanes is decided once for the stretch, from where the lines really lie across it (so separately
- * mapped tracks keep their order) and, for lines on the same track, from the side each line leaves to, so
- * lines do not cross where they part. Each line is moved from where it really lies to its lane, so tracks mapped
- * apart are drawn together. A run alone has offset 0.
+ * mapped tracks keep their order), then by line. Each line is moved from where it really lies to its lane, so
+ * tracks mapped apart are drawn together. A run alone has offset 0.
  */
 export function laneProfiles(runs: readonly Run[], zoom: number): number[][] {
   const samples: Sample[] = []
@@ -179,35 +170,6 @@ export function laneProfiles(runs: readonly Run[], zoom: number): number[][] {
   const corridors = new Map<number, number[]>()
   pieces.forEach((_, index) => corridors.set(root(index), [...(corridors.get(root(index)) ?? []), index]))
 
-  // Where each run starts and ends, so a line can be followed from one run into the next to see where it goes.
-  const joints = new Map<string, { run: number; atStart: boolean }[]>()
-  const jointKey = (run: number, point: readonly [number, number]) => `${lineOf[run]}|${point[0]},${point[1]}`
-  runs.forEach((run, index) => {
-    for (const [point, atStart] of [[run.coordinates[0], true], [run.coordinates[run.coordinates.length - 1], false]] as const) {
-      const key = jointKey(index, point)
-      joints.set(key, [...(joints.get(key) ?? []), { run: index, atStart }])
-    }
-  })
-  /** The positions of up to LOOKAHEAD samples of a line past the end (or before the start) of a run, in order. */
-  const beyond = (runIndex: number, atEnd: boolean): Sample[] => {
-    const result: Sample[] = []
-    const visited = new Set([runIndex])
-    let current = runIndex
-    let forward = atEnd
-    for (let hops = 0; hops < 4 && result.length < LOOKAHEAD; hops++) {
-      const run = runs[current]
-      const point = forward ? run.coordinates[run.coordinates.length - 1] : run.coordinates[0]
-      const next = (joints.get(jointKey(current, point)) ?? []).find((joint) => !visited.has(joint.run))
-      if (!next) break
-      visited.add(next.run)
-      const list = next.atStart ? indices[next.run] : [...indices[next.run]].reverse()
-      for (const index of list) if (result.length < LOOKAHEAD) result.push(samples[index])
-      current = next.run
-      forward = next.atStart
-    }
-    return result
-  }
-
   const profiles = indices.map((run) => run.map(() => 0))
   for (const ids of corridors.values()) {
     const lines = pieces[ids[0]].key.split(',').map(Number)
@@ -230,7 +192,6 @@ export function laneProfiles(runs: readonly Run[], zoom: number): number[][] {
     // How far to the right of the corridor's centre each sample really lies.
     const delta = new Map<number, number>()
     const really = new Map<number, number[]>()
-    const leaving = new Map<number, number[]>()
     for (const id of ids) {
       const { run, from, to } = pieces[id]
       const line = lineOf[run]
@@ -242,23 +203,9 @@ export function laneProfiles(runs: readonly Run[], zoom: number): number[][] {
         sum += across(index) - centre
       }
       really.set(line, [...(really.get(line) ?? []), sum / (to - from + 1)])
-      // The side the line goes to past the corridor: where its samples before the start and after the end lie, across
-      // the corridor's local direction there.
-      const sides: number[] = []
-      for (const [edge, atEnd] of [[to, true], [from, false]] as const) {
-        const origin = samples[indices[run][edge]]
-        const run_ = indices[run]
-        const own = atEnd ? run_.slice(edge + 1, edge + 1 + LOOKAHEAD).map((index) => samples[index]) : run_.slice(Math.max(0, edge - LOOKAHEAD), edge).reverse().map((index) => samples[index])
-        const onward = own.length < LOOKAHEAD && (atEnd ? edge === run_.length - 1 : edge === 0) ? [...own, ...beyond(run, atEnd).slice(0, LOOKAHEAD - own.length)] : own
-        if (onward.length === 0) continue
-        let [ox, oy] = origin.ux === 0 && origin.uy === 0 ? [nx, ny] : [-origin.uy, origin.ux]
-        if (ox * nx + oy * ny < 0) [ox, oy] = [-ox, -oy]
-        sides.push(onward.reduce((total, point) => total + (point.x - origin.x) * ox + (point.y - origin.y) * oy, 0) / onward.length)
-      }
-      leaving.set(line, [...(leaving.get(line) ?? []), sides.reduce((total, side) => total + side, 0)])
     }
     const mean = (values: number[]) => values.reduce((total, value) => total + value, 0) / values.length
-    const order = lines.map((line) => ({ line, real: mean(really.get(line) ?? [0]), leave: mean(leaving.get(line) ?? [0]) }))
+    const order = lines.map((line) => ({ line, real: mean(really.get(line) ?? [0]) }))
     order.sort((a, b) => a.real - b.real)
     const tracks: (typeof order)[] = []
     for (const item of order) {
@@ -266,14 +213,12 @@ export function laneProfiles(runs: readonly Run[], zoom: number): number[][] {
       if (last && item.real - last[last.length - 1].real < SAME_TRACK) last.push(item)
       else tracks.push([item])
     }
-    const rank = new Map(tracks.flatMap((track) => track.sort((a, b) => a.leave - b.leave || a.line - b.line)).map((item, at) => [item.line, at]))
+    const rank = new Map(tracks.flatMap((track) => track.sort((a, b) => a.line - b.line)).map((item, at) => [item.line, at]))
     for (const id of ids) {
       const { run, from, to } = pieces[id]
       for (let k = from; k <= to; k++) {
         const index = indices[run][k]
-        let strength = 1
-        for (const { distance } of near[index].values()) strength = Math.min(strength, pull(distance))
-        const offset = strength * (laneOffset(rank.get(lineOf[run])!, lines.length) - delta.get(index)!)
+        const offset = (laneOffset(rank.get(lineOf[run])!, lines.length) - delta.get(index)!)
         // Offsets are to the right of the run's own direction, so a run drawn against the corridor's flips.
         profiles[run][k] = (samples[index].ux * dx + samples[index].uy * dy >= 0 ? offset : -offset) + 0
       }

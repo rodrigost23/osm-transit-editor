@@ -107,16 +107,6 @@ describe('lanes along lines', () => {
     expect(offsets.at(-1)).toBe(0)
   })
 
-  it('puts the line that leaves to one side in the lane on that side, so lines do not cross where they part', () => {
-    const a = route(1, 'A', [[[0, 0], [1, 0]], [[1, 0], [2, 0]]], [1, 2])
-    const b = route(2, 'B', [[[0, 0], [1, 0]], [[1, 0], [1.5, 0.3]]], [1, 3])
-    const c = route(3, 'C', [[[0, 0], [1, 0]], [[1, 0], [2, 0]]], [1, 2])
-    const routes = [a, b, c]
-    // B leaves north (to the left going east), so it takes the north lane; A and C go on east, in name order.
-    expect([offsetAt(routes, 'A', 0.5), offsetAt(routes, 'B', 0.5), offsetAt(routes, 'C', 0.5)]).toEqual([0, -LANE_SPACING, LANE_SPACING])
-    expect([offsetAt(routes, 'A', 1.5), offsetAt(routes, 'C', 1.5)]).toEqual([-HALF, HALF])
-  })
-
   it('puts lines drawn in opposite directions on opposite sides of the track', () => {
     const east = route(1, 'E', [[[0, 0], [1, 0]]], [1])
     const west = route(2, 'W', [[[1, 0], [0, 0]]], [1])
