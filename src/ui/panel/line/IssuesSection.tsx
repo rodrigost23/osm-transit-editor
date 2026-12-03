@@ -14,13 +14,13 @@ export function IssuesSection({ issues }: IssuesSectionProps) {
         <p className="text-ink-muted">No issues found in this route&apos;s tags.</p>
       ) : (
         <ul className="space-y-1 text-[12px] leading-4">
-          {issues.errors.map((message) => (
-            <li key={message} className="text-danger">
+          {issues.errors.map((message, index) => (
+            <li key={`error-${index}`} className="text-danger">
               {message}
             </li>
           ))}
-          {issues.warnings.map((message) => (
-            <li key={message} className="text-ink-muted">
+          {issues.warnings.map((message, index) => (
+            <li key={`warning-${index}`} className="text-ink-muted">
               {message}
             </li>
           ))}

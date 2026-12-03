@@ -32,6 +32,15 @@ export interface RouteMaster {
   tags: Record<string, string>
 }
 
+/** A node or way member of a route relation, in the order the relation lists them. */
+export interface RouteMember {
+  type: 'node' | 'way'
+  ref: number
+  role: string
+  /** The public_transport tag of the member object. Missing when the object was not loaded. */
+  publicTransport?: string
+}
+
 /** A rail route, with its full line geometry as [lon, lat] pairs. */
 export interface RouteSource {
   id: number
@@ -47,6 +56,8 @@ export interface RouteSource {
   master?: RouteMaster | null
   /** The version of the relation on the server. Missing in data saved by older versions. */
   version?: number
+  /** The node and way members, in relation order. Missing in data saved by older versions. */
+  members?: RouteMember[]
 }
 
 export interface PointFeature {

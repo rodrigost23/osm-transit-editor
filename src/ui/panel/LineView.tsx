@@ -5,7 +5,8 @@ import { ArrowLeftRight, ExternalLink } from 'lucide-react'
 import { modeLabel, type RouteSource, type Stop } from '@/core/data/geojson'
 import { lineColour, lineHeader } from '@/core/data/lines'
 import { ROUTE_SET } from '@/core/osm/route-fields'
-import { checkTags, type TagEntry } from '@/core/osm/tags'
+import { checkTags, type TagEntry, type TagIssues } from '@/core/osm/tags'
+import { checkStructure } from '@/core/osm/structure'
 import { loadToken } from '@/core/auth/storage'
 import { browserStorage } from '@/ui/auth/browser-storage'
 import { directionLabel, displayLineName } from '@/ui/format'
@@ -144,7 +145,9 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
 
   const stops = (current.stops ?? []).filter((stop) => stop.name)
   const entries: TagEntry[] = Object.entries(current.tags).map(([key, value]) => ({ key, value }))
-  const issues = checkTags(entries)
+  const tagIssues = checkTags(entries)
+  const structure = checkStructure(current)
+  const issues: TagIssues = { errors: [...structure.errors, ...tagIssues.errors], warnings: tagIssues.warnings }
   const issueCount = issues.errors.length + issues.warnings.length
   const reverse = reverseVariant(variants, current)
 

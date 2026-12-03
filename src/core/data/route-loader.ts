@@ -1,5 +1,5 @@
 import { isRailMode, RAIL_MODE_FILTER } from './modes'
-import { type Platform, type RouteMaster, type RouteSource, type Stop } from './geojson'
+import { type Platform, type RouteMaster, type RouteMember, type RouteSource, type Stop } from './geojson'
 import { parseOsmJson, type OsmData, type OsmWay } from './osm-json'
 import { areaOf, cellOf, intersects, segmentIndex, tilesIn, type Cell, type Segment } from './coverage'
 import { type Entry, type Store, MemoryStore } from './store'
@@ -199,7 +199,12 @@ export function relationRoute(data: OsmData, id: number): RouteSource {
   const ways: number[] = []
   const stops: Stop[] = []
   const platforms: Platform[] = []
+  const members: RouteMember[] = []
   for (const member of relation.members) {
+    if (member.type === 'node' || member.type === 'way') {
+      const tags = member.type === 'node' ? data.nodes.get(member.ref)?.tags : data.ways.get(member.ref)?.tags
+      members.push({ type: member.type, ref: member.ref, role: member.role, publicTransport: tags?.public_transport })
+    }
     if (member.type === 'node' && STOP_ROLES.has(member.role)) {
       const node = data.nodes.get(member.ref)
       if (node && Number.isFinite(node.lat) && Number.isFinite(node.lon)) {
@@ -225,7 +230,7 @@ export function relationRoute(data: OsmData, id: number): RouteSource {
       ways.push(member.ref)
     }
   }
-  return { id, tags: relation.tags, lines, ways, stops, platforms, version: relation.version }
+  return { id, tags: relation.tags, lines, ways, stops, platforms, version: relation.version, members }
 }
 
 /** The box that holds every line of a route, or nothing when it has no lines. */
@@ -310,7 +315,7 @@ export interface LoadOptions {
 
 /** A saved route from before stations and way ids were kept. It is refreshed once, so both appear. */
 function outdatedRoute(value: unknown): boolean {
-  return !('stops' in (value as object)) || !('ways' in (value as object)) || !('platforms' in (value as object))
+  return !('stops' in (value as object)) || !('ways' in (value as object)) || !('platforms' in (value as object)) || !('members' in (value as object))
 }
 
 function isRoute(value: unknown): value is RouteSource {
