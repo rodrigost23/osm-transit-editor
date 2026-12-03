@@ -188,6 +188,7 @@ export function StartScreen() {
         station={selectedRoute && selectedStop && stationIndex >= 0 ? (
         <StationView
           stop={selectedStop}
+          route={selectedRoute}
           details={stationDetails(variants, selectedRoute, selectedStop)}
           position={stationIndex + 1}
           total={stationList.length}

@@ -60,6 +60,27 @@ export interface RouteSource {
   version?: number
   /** The node and way members, in relation order. Missing in data saved by older versions. */
   members?: RouteMember[]
+  /** The station areas (public_transport=stop_area) that hold a stop or platform of the route. Missing when not checked. */
+  stopAreas?: StopArea[]
+}
+
+/** A member of a station area: a stop or platform node or way, with its role in the area. */
+export interface StopAreaMember {
+  /** "n" + node id, or "w" + way id, as the keys of stops and platforms. */
+  key: string
+  role: string
+}
+
+/** A public_transport=stop_area relation: the stops and platforms that make one station. */
+export interface StopArea {
+  id: number
+  name: string
+  members: StopAreaMember[]
+}
+
+/** The station area that holds a stop or platform, or undefined when none does. */
+export function stopAreaOf(route: RouteSource, key: string): StopArea | undefined {
+  return route.stopAreas?.find((area) => area.members.some((member) => member.key === key))
 }
 
 export interface PointFeature {

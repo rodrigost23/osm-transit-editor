@@ -1,4 +1,4 @@
-import { stationDetails, type RouteSource, type Stop } from '@/core/data/geojson'
+import { stationDetails, stopAreaOf, type RouteSource, type Stop } from '@/core/data/geojson'
 import { displayStopName } from '@/ui/format'
 import { cn } from '@/lib/utils'
 import { PanelMessage } from '../PanelMessage'
@@ -24,6 +24,7 @@ export function StationsSection({ stops, variants, current, onChooseStop }: Stat
           const kind = stop.key.startsWith('w') ? 'way' : 'node'
           const details = stationDetails(variants, current, stop)
           const platformCount = details.platforms.length
+          const area = stopAreaOf(current, stop.key)
           return (
             <li key={stop.key}>
               <button
@@ -36,6 +37,7 @@ export function StationsSection({ stops, variants, current, onChooseStop }: Stat
                   <span className="block truncate font-semibold" title={stop.name}>
                     {displayStopName(stop.name)}
                   </span>
+                  {area?.name && <span className="block truncate text-[11px] text-ink-muted">{area.name}</span>}
                   <span className="ui-code block truncate text-ink-subtle">
                     {kind} {stop.key.slice(1)}
                     {stop.role && stop.role !== 'stop' ? ` · ${stop.role}` : ''}

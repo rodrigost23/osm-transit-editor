@@ -1,5 +1,5 @@
 import { isRailMode, RAIL_MODE_FILTER } from './modes'
-import { type Platform, type RouteMaster, type RouteMember, type RouteSource, type Stop } from './geojson'
+import { type Platform, type RouteMaster, type RouteMember, type RouteSource, type Stop, type StopArea } from './geojson'
 import { parseOsmJson, type OsmData, type OsmWay } from './osm-json'
 import { areaOf, cellOf, intersects, segmentIndex, tilesIn, type Cell, type Segment } from './coverage'
 import { type Entry, type Store, MemoryStore } from './store'
@@ -663,14 +663,42 @@ export class RouteLoader {
     return task
   }
 
-  /** Fetches a route, then sets its route_master. A failed master lookup leaves the route without one, unchecked. */
+  /** Fetches a route, then its route_master and its station areas. A failed lookup leaves that part unchecked. */
   private withMaster(fetchRoute: FetchRoute): FetchRoute {
     return async (id, signal) => {
       const route = this.reconcile(await fetchRoute(id, signal))
       const master = await this.masterOf(id, signal)
       if (master !== undefined) route.master = master
+      route.stopAreas = await this.stopAreasOf(route, signal)
       return route
     }
+  }
+
+  /**
+   * The station areas that hold a stop or platform of the route, asked from the API for each stop and platform.
+   * Each answer lists the area with all its members, so the areas are complete. A failed ask keeps the areas found so far.
+   */
+  private async stopAreasOf(route: RouteSource, signal: AbortSignal): Promise<StopArea[]> {
+    const keys = new Set([...(route.stops ?? []), ...(route.platforms ?? [])].map((item) => item.key))
+    const areas = new Map<number, StopArea>()
+    for (const key of keys) {
+      const type = key.startsWith('w') ? 'way' : 'node'
+      try {
+        const text = await this.request(`${this.apiUrl}/api/0.6/${type}/${key.slice(1)}/relations.json`, signal)
+        for (const [id, relation] of parseOsmJson(text).relations) {
+          if (relation.tags.public_transport !== 'stop_area' || areas.has(id)) continue
+          const members = relation.members
+            .filter((member) => member.type === 'node' || member.type === 'way')
+            .map((member) => ({ key: `${member.type === 'node' ? 'n' : 'w'}${member.ref}`, role: member.role }))
+          areas.set(id, { id, name: relation.tags.name ?? '', members })
+        }
+      } catch (error) {
+        if (signal.aborted) throw error
+        // Stops after a failure, so that a rate limit is not asked again for each stop.
+        break
+      }
+    }
+    return [...areas.values()]
   }
 
   /**
