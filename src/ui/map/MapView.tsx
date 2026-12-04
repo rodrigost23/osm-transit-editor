@@ -19,7 +19,7 @@ import { pickClick, type ClickLayers } from '@/core/map/click'
 import { EMPTY_HALO, type HaloCollection } from '@/core/map/halo'
 import { addHalo, setHalo } from './selection-halo'
 import { LOCATE_TIMEOUT_MS, LOCATE_ZOOM, locateErrorMessage } from '@/core/map/locate'
-import { baseStyleUrl } from './base-style'
+import { baseStyleUrl, hideBaseTransit } from './base-style'
 import type { DraftView } from '@/ui/edits/useDrafts'
 import { ensurePillImages } from './station-pill'
 import { ensureDotImage } from './dot-image'
@@ -664,6 +664,7 @@ export function MapView({
       map.getSource<maplibregl.GeoJSONSource>(PILL_SOURCE_ID)?.setData(shared)
     })
     map.on('load', () => {
+      hideBaseTransit(map)
       map.addSource(SOURCE_ID, { type: 'geojson', data: emptyRoutes })
       map.addSource(CASING_SOURCE_ID, { type: 'geojson', data: emptyRoutes })
       map.addSource(OVERVIEW_SOURCE_ID, { type: 'geojson', data: emptyRoutes })
