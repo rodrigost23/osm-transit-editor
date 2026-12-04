@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
-import { CircleDot, DoorOpen, LogIn, LogOut } from 'lucide-react'
-import { entranceUse, lineColourTag, type StationDetails } from '@/core/data/geojson'
+import { Check, X } from 'lucide-react'
+import { lineColourTag, type StationDetails } from '@/core/data/geojson'
+import { entranceInfos, groupEntrances, type EntranceGroup, type EntranceInfo } from '@/core/data/station-entrances'
 import { stopAreaOf, type Platform, type RouteSource, type Stop, type StopAreaMember } from '@/core/data/route'
 import { isPlatformRole } from '@/core/osm/ptv2'
 import { resolveColour } from '@/core/data/colour'
@@ -13,6 +14,8 @@ import { OsmId } from './OsmId'
 import { RawTags } from './RawTags'
 import { tagsOfKey, tagsOfStopArea } from './raw-tags'
 import { parseRefKey } from '@/core/osm/model'
+import { MapItemIcon } from './MapItemIcon'
+import { itemKindOf } from './item-kind'
 
 export interface StationViewProps {
   stop: Stop
@@ -27,8 +30,6 @@ export interface StationViewProps {
   onBack: () => void
 }
 
-type Marker = 'stop' | 'platform' | 'entrance' | 'other'
-
 /** A member role in plain words. Only entry and exit restrictions are worth a note. */
 function roleNote(role: string | undefined): string {
   if (role?.endsWith('entry_only')) return 'entry only'
@@ -36,33 +37,18 @@ function roleNote(role: string | undefined): string {
   return ''
 }
 
-/** The map marker of a member kind: a ring for a stop, a bar for a platform, a square for an entrance. A dashed outline means not linked or missing. */
-function MarkerIcon({ marker, dashed, role }: { marker: Marker; dashed?: boolean; role?: string }) {
-  if (marker === 'stop') {
-    return <span aria-hidden className={cn('size-3 rounded-full border-[3px] bg-surface', dashed ? 'border-dashed border-border-control' : 'border-ink')} />
-  }
-  if (marker === 'platform') {
-    return <span aria-hidden className={cn('h-[9px] w-3.5 rounded-sm', dashed ? 'border-2 border-dashed border-border-control' : 'bg-accent')} />
-  }
-  if (marker === 'other') return <CircleDot aria-hidden className="size-4 text-ink-subtle" />
-  const use = entranceUse(role)
-  const Icon = use === 'entry' ? LogIn : use === 'exit' ? LogOut : DoorOpen
-  return <Icon aria-hidden className={cn('size-4', dashed ? 'text-ink-subtle' : 'text-ink')} />
-}
-
 /** One row of a card: marker, name, a small caption and an optional note on the right. */
-function Row({ marker, name, caption, note, dashed, role, osmKey, route }: { marker: Marker; name: string; caption?: string; note?: string; dashed?: boolean; role?: string; osmKey?: string; route?: RouteSource }) {
+function Row({ icon, name, caption, note, dashed, role, osmKey, route, children }: { icon: ReactNode; name: ReactNode; caption?: ReactNode; note?: string; dashed?: boolean; role?: string; osmKey?: string; route?: RouteSource; children?: ReactNode }) {
   const ref = osmKey ? parseRefKey(osmKey) : undefined
   return (
     <li className={cn('flex items-center gap-2.5 border-t border-border-subtle px-2.5 py-2 first:border-t-0 hover:bg-surface-hover', dashed && 'text-ink-subtle')}>
-      <span className="flex w-4 shrink-0 justify-center">
-        <MarkerIcon marker={marker} dashed={dashed} role={role} />
-      </span>
+      <span className="flex w-[22px] shrink-0 justify-center">{icon}</span>
       <span className="min-w-0 flex-1 break-words">
         {name}
         {caption && <span className="text-caption block text-ink-subtle">{caption}</span>}
         {role && role !== 'stop' && <span className="ui-code text-caption block text-ink-subtle">{role}</span>}
         {ref && <OsmId type={ref.type} id={ref.id} className="text-caption" />}
+        {children}
         {osmKey && route && <RawTags tags={tagsOfKey(route, osmKey)} />}
       </span>
       {note && <span className="text-caption shrink-0 rounded-sm border border-border px-1.5 text-ink-muted">{note}</span>}
@@ -86,8 +72,13 @@ function Card({ title, hint, tag, colour, current, dashed, children }: { title?:
   )
 }
 
-function Heading({ children }: { children: ReactNode }) {
-  return <h3 className="text-caption pt-1 font-semibold tracking-wide text-ink-subtle uppercase">{children}</h3>
+function Heading({ children, note }: { children: ReactNode; note?: string }) {
+  return (
+    <h3 className="text-caption flex items-baseline pt-1 font-semibold tracking-wide text-ink-subtle uppercase">
+      {children}
+      {note && <span className="ml-auto font-normal tracking-normal normal-case">{note}</span>}
+    </h3>
+  )
 }
 
 /** True when the route lists platform members that were not loaded, so a missing platform may only be missing from the data at hand. */
@@ -96,17 +87,116 @@ function hasUnloadedPlatforms(route: RouteSource): boolean {
   return listed > (route.platforms ?? []).length
 }
 
-function platformRows(platforms: readonly Platform[], route: RouteSource): ReactNode {
-  if (platforms.length === 0) return <Row marker="platform" name={hasUnloadedPlatforms(route) ? 'Platform not loaded yet' : 'No platform in OSM'} dashed />
-  return platforms.map((platform) => <Row key={platform.key} marker="platform" osmKey={platform.key} route={route} name={platform.name || 'Platform'} caption={platform.ref ? `ref ${platform.ref}` : undefined} />)
+const ENTRANCE_GROUP_LIMIT = 4
+
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? '' : 's'}`
 }
 
-/** The station view of the left column: a card for the selected route and for each other route of the line, then entrances and anything not linked to a route. */
+/** One line of the inventory: whether the kind of object is mapped, and what is known of it. */
+function InventoryRow({ found, label, children }: { found: boolean; label: string; children: ReactNode }) {
+  const Icon = found ? Check : X
+  return (
+    <li className="flex items-baseline gap-2 border-t border-border-subtle py-1.5 first:border-t-0">
+      <Icon aria-hidden className={cn('size-3.5 shrink-0 self-center', found ? 'text-success' : 'text-warning')} />
+      <span className="w-[88px] shrink-0 font-semibold">{label}</span>
+      <span className="text-caption min-w-0 flex-1 text-ink-muted">{children}</span>
+    </li>
+  )
+}
+
+function entranceDescription(entrance: EntranceInfo): string {
+  const use = entrance.use === 'entry' ? 'entry only' : entrance.use === 'exit' ? 'exit only' : 'in and out'
+  const place = entrance.metres !== undefined ? `${entrance.metres} m ${entrance.direction}` : ''
+  return [use, place, ...entrance.notes].filter(Boolean).join(' · ')
+}
+
+function EntranceRows({ entrances, route }: { entrances: readonly EntranceInfo[]; route: RouteSource }) {
+  return entrances.map((entrance) => (
+    <Row
+      key={entrance.key}
+      icon={<MapItemIcon kind="entrance" use={entrance.use} />}
+      osmKey={entrance.key}
+      route={route}
+      role={entrance.role}
+      name={
+        <>
+          {entrance.name || 'Entrance'}
+          {entrance.ref ? <span className="font-semibold"> · {entrance.ref}</span> : <span className="text-ink-subtle"> · no ref</span>}
+        </>
+      }
+      caption={entranceDescription(entrance)}
+    />
+  ))
+}
+
+/** Entrances that share a name, as a counted group: what tells them apart is on each row. */
+function EntranceGroupCard({ group, route }: { group: EntranceGroup; route: RouteSource }) {
+  const visible = group.entrances.slice(0, ENTRANCE_GROUP_LIMIT)
+  const hidden = group.entrances.slice(ENTRANCE_GROUP_LIMIT)
+  const chips = [
+    group.both > 0 && `${group.both} in and out`,
+    group.entry > 0 && `${group.entry} entry only`,
+    group.exit > 0 && `${group.exit} exit only`,
+    group.withoutRef > 0 && `${group.withoutRef} without ref`,
+  ].filter(Boolean) as string[]
+  return (
+    <div className="overflow-hidden rounded-lg border border-border">
+      <div className="flex items-center gap-2.5 bg-surface-sunken px-2.5 py-2 font-semibold">
+        <MapItemIcon kind="entrance" />
+        <span className="min-w-0 flex-1 break-words">{group.name || 'Unnamed'}</span>
+        <span className="text-caption font-normal text-ink-subtle">{plural(group.entrances.length, 'entrance')}</span>
+      </div>
+      <div className="flex flex-wrap gap-1.5 border-t border-border-subtle px-2.5 py-1.5">
+        {chips.map((chip) => (
+          <span key={chip} className={cn('text-caption rounded-sm border px-1.5', chip.endsWith('without ref') ? 'border-warning bg-warning-tint text-warning' : 'border-border text-ink-muted')}>
+            {chip}
+          </span>
+        ))}
+      </div>
+      <ul>
+        <EntranceRows entrances={visible} route={route} />
+      </ul>
+      {hidden.length > 0 && (
+        <details className="border-t border-border-subtle">
+          <summary className="text-caption cursor-pointer px-2.5 py-1.5 text-accent">Show {hidden.length} more</summary>
+          <ul>
+            <EntranceRows entrances={hidden} route={route} />
+          </ul>
+        </details>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The stop view of the left column. First what is mapped in OSM (and what is missing), then the stop and platforms of the
+ * selected route, the other routes of the line, the entrances grouped by name, and anything in the station this line does not use.
+ */
 export function StationView({ stop, route, details, position, total, lineName, onBack }: StationViewProps) {
   const area = stopAreaOf(route, stop.key)
   const colour = resolveColour(lineColourTag([route])).colour
-
   const siblings = [route, ...details.otherStops.map((item) => item.route)]
+
+  const platformRows = (platforms: readonly Platform[], owner: RouteSource, state: 'route' | 'other'): ReactNode => {
+    if (platforms.length === 0) {
+      return <Row icon={<MapItemIcon kind="platform" state="missing" />} name={hasUnloadedPlatforms(owner) ? 'Platform not loaded yet' : 'No platform in OSM'} dashed />
+    }
+    return platforms.map((platform) => {
+      const sharedWith = state === 'route' ? details.otherStops.filter((item) => item.route.platforms?.some((other) => other.key === platform.key)).length : 0
+      return (
+        <Row
+          key={platform.key}
+          icon={<MapItemIcon kind="platform" state={state} colour={colour} />}
+          osmKey={platform.key}
+          route={owner}
+          name={platform.name || 'Platform'}
+          caption={[platform.ref ? `ref ${platform.ref}` : '', platform.outline?.length ? 'area' : ''].filter(Boolean).join(' · ') || undefined}
+          note={sharedWith > 0 ? `also in ${plural(sharedWith, 'route')}` : undefined}
+        />
+      )
+    })
+  }
 
   // The other routes of the line at this station, with the stop and the platforms each lists.
   const others = details.otherStops.map(({ route: other, stop: otherStop }) => ({
@@ -115,7 +205,7 @@ export function StationView({ stop, route, details, position, total, lineName, o
     platforms: details.otherPlatforms.filter((item) => item.route.id === other.id).map((item) => item.platform),
   }))
 
-  // Members of the stop area that no route of the line lists: entrances apart, the rest not linked.
+  // Members of the stop area that no route of the line lists: entrances apart, the rest not used by this line.
   const listed = new Set<string>([
     stop.key,
     ...(route.stops ?? []).map((item) => item.key),
@@ -124,9 +214,13 @@ export function StationView({ stop, route, details, position, total, lineName, o
     ...details.otherPlatforms.map((item) => item.platform.key),
   ])
   const members: StopAreaMember[] = area?.members ?? []
-  const entrances = members.filter((member) => member.kind === 'Entrance')
+  const entrances = entranceInfos(members, [stop.lon, stop.lat], (key) => tagsOfKey(route, key))
+  const groups = groupEntrances(entrances)
   const unlinked = members.filter((member) => member.kind !== 'Entrance' && !listed.has(member.key))
-  const markerOf = (member: StopAreaMember): Marker => (member.kind === 'Platform' ? 'platform' : member.kind === 'Stop position' ? 'stop' : member.kind === 'Entrance' ? 'entrance' : 'other')
+  const facilities = members.filter((member) => member.kind === 'Stairs' || member.kind === 'Elevator')
+  const platformCount = new Set([...details.platforms, ...details.otherPlatforms.map((item) => item.platform), ...others.flatMap((item) => item.platforms)].map((platform) => platform.key)).size
+  const sharedStop = details.otherStops.filter((item) => item.stop.key === stop.key).length
+  const noRef = entrances.filter((entrance) => !entrance.ref).length
 
   return (
     <PanelShell
@@ -135,39 +229,58 @@ export function StationView({ stop, route, details, position, total, lineName, o
         <PanelHeader
           back={{ label: lineName, onClick: onBack }}
           title={displayStopName(stop.name)}
-          subtitle={`Stop ${position} of ${total} · ${area ? 'stop area' : 'no stop area'}`}
+          subtitle={`Stop ${position} of ${total} · ${area ? 'in a stop area' : 'no stop area'}`}
         />
       }
     >
       <PanelBody className="space-y-3 text-[13px]">
-        {area && (
-          <div className="text-caption text-ink-muted">
-            Stop area <OsmId type="relation" id={area.id} />
-            <RawTags tags={tagsOfStopArea(route, area.id)} />
-          </div>
-        )}
-        {!area && <p className="rounded-lg bg-surface-sunken px-3 py-2 text-caption text-ink-muted">Not grouped in a stop area. Grouping keeps the stops, platforms and entrances of the station together.</p>}
+        <Heading>What is mapped in OSM</Heading>
+        <ul className="rounded-lg bg-surface-sunken px-2.5 py-1">
+          <InventoryRow found label="Stop position">
+            {plural(1 + others.length, 'stop')} across {plural(siblings.length, 'route')}
+            {sharedStop > 0 && `, one shared with ${plural(sharedStop, 'other route')}`}
+          </InventoryRow>
+          <InventoryRow found={platformCount > 0} label="Platform">
+            {platformCount > 0 ? plural(platformCount, 'platform') : hasUnloadedPlatforms(route) ? 'listed by the route, not loaded yet' : 'none in this route'}
+          </InventoryRow>
+          <InventoryRow found={Boolean(area)} label="Stop area">
+            {area ? <OsmId type="relation" id={area.id} /> : 'none (optional for a bus stop)'}
+          </InventoryRow>
+          <InventoryRow found={entrances.length > 0} label="Entrances">
+            {entrances.length > 0 ? `${entrances.length} mapped${noRef > 0 ? `, ${noRef} without ref` : ''}` : 'none mapped'}
+          </InventoryRow>
+          {facilities.length > 0 && (
+            <InventoryRow found label="Facilities">
+              {plural(facilities.length, 'stairway or elevator')}
+            </InventoryRow>
+          )}
+        </ul>
+        {area && <RawTags tags={tagsOfStopArea(route, area.id)} />}
 
         <Card title={routeLabel(route, siblings).text} hint={routeLabel(route, siblings).why} tag="this route" colour={colour} current>
-          <Row marker="stop" osmKey={stop.key} route={route} name={displayStopName(stop.name) || 'Stop'} caption="Stop" role={stop.role} note={roleNote(stop.role)} />
-          {platformRows(details.platforms, route)}
+          <Row icon={<MapItemIcon kind="stop" colour={colour} />} osmKey={stop.key} route={route} name={displayStopName(stop.name) || 'Stop position'} caption="Stop position" role={stop.role} note={roleNote(stop.role)} />
+          {platformRows(details.platforms, route, 'route')}
         </Card>
 
         {others.map(({ route: other, stop: otherStop, platforms }) => (
           <Card key={other.id} title={routeLabel(other, siblings).text} hint={routeLabel(other, siblings).why} tag="other route" colour={colour}>
-            <Row marker="stop" osmKey={otherStop.key} route={other} name={displayStopName(otherStop.name) || 'Stop'} caption="Stop" role={otherStop.role} note={roleNote(otherStop.role)} />
-            {platforms.length > 0 && platformRows(platforms, other)}
+            <Row icon={<MapItemIcon kind="stop" state="other" colour={colour} />} osmKey={otherStop.key} route={other} name={displayStopName(otherStop.name) || 'Stop position'} caption="Stop position" role={otherStop.role} note={roleNote(otherStop.role)} />
+            {platforms.length > 0 && platformRows(platforms, other, 'other')}
           </Card>
         ))}
 
-        {entrances.length > 0 && (
+        {groups.length > 0 && (
           <>
-            <Heading>Entrances</Heading>
-            <Card>
-              {entrances.map((member) => (
-                 <Row key={member.key} marker="entrance" osmKey={member.key} route={route} role={member.role} name={member.name || 'Entrance'} note={roleNote(member.role)} />
-              ))}
-            </Card>
+            <Heading note={plural(entrances.length, 'entrance')}>Entrances</Heading>
+            {groups.map((group) =>
+              group.entrances.length > 1 ? (
+                <EntranceGroupCard key={group.name} group={group} route={route} />
+              ) : (
+                <Card key={group.name}>
+                  <EntranceRows entrances={group.entrances} route={route} />
+                </Card>
+              ),
+            )}
           </>
         )}
 
@@ -176,7 +289,7 @@ export function StationView({ stop, route, details, position, total, lineName, o
             <Heading>Not used by this line</Heading>
             <Card dashed>
               {unlinked.map((member) => (
-                <Row key={member.key} marker={markerOf(member)} osmKey={member.key} route={route} role={member.role} name={member.name || member.kind || 'Stop'} caption={member.kind} note={roleNote(member.role)} dashed />
+                <Row key={member.key} icon={<MapItemIcon kind={itemKindOf(member.kind)} state="unused" />} osmKey={member.key} route={route} role={member.role} name={member.name || member.kind || 'Stop'} caption={member.kind} note={roleNote(member.role)} dashed />
               ))}
             </Card>
           </>

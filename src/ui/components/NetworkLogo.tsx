@@ -1,10 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { IndexedDbStore } from '@/core/data/idb-store'
 import { type ImageProperty, logoUrl, networkLogo, onLogoRevalidation } from '@/core/data/logos'
-import { LayeredStore, MemoryStore } from '@/core/data/store'
-
-const store = new LayeredStore(new MemoryStore(100), new IndexedDbStore())
-const fetchFn = (url: string) => fetch(url)
+import { logoFetch, logoStore } from './logo-store'
 
 interface NetworkImageProps {
   /** The tags of the line, as shown: network, network:wikidata and wikidata. */
@@ -30,7 +26,7 @@ export function NetworkLogo({ tags, size, className, property = 'P154', fallback
   useEffect(() => onLogoRevalidation(() => setRevision((n) => n + 1)), [])
   useEffect(() => {
     let current = true
-    void networkLogo({ 'network:wikidata': wikidata, wikidata: line }, store, fetchFn, Date.now, property).then((found) => {
+    void networkLogo({ 'network:wikidata': wikidata, wikidata: line }, logoStore, logoFetch, Date.now, property).then((found) => {
       if (current) setResult({ key, file: found, failed: false })
     })
     return () => {

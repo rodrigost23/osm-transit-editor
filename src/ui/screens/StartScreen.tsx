@@ -9,6 +9,7 @@ import { LineView } from '@/ui/panel/LineView'
 import { HistoryPill } from '@/ui/edits/HistoryPill'
 import { UploadDialog } from '@/ui/edits/UploadDialog'
 import { ChangesView } from '@/ui/panel/ChangesView'
+import { useNetworkSymbol } from '@/ui/components/useNetworkSymbol'
 import { useDrafts } from '@/ui/edits/useDrafts'
 import { StationView } from '@/ui/panel/StationView'
 import { displayLineName } from '@/ui/format'
@@ -107,11 +108,14 @@ export function StartScreen() {
 
   const entrances = useMemo(() => (selectedRoute && selectedStop ? stationEntrancesToGeoJSON(selectedRoute, selectedStop) : null), [selectedRoute, selectedStop])
 
+  const entranceSymbol = useNetworkSymbol(selectedRoute?.tags)
+
   return (
     <>
       <MapView
         target={target}
         entrances={entrances}
+        entranceSymbol={entranceSymbol}
         setKnown={setKnown}
         setSelectedId={selectLine}
         selectedKey={selectedRoute ? lineKey(selectedRoute) : null}

@@ -21,7 +21,7 @@ import type { DraftView } from '@/ui/edits/useDrafts'
 import { ensurePillImages } from './station-pill'
 import { ensureDotImage } from './dot-image'
 import { ensureArrowImage } from './arrow-image'
-import { ensureEntranceIcons } from './entrance-icons'
+import { ensureEntranceIcons, logoIconName } from './entrance-icons'
 import { arrowRoutes, arrowsToGeoJSON, unselectedArrowRoutes } from '@/core/data/arrows'
 import { casingColour, needsCasing } from '@/ui/colour'
 import {
@@ -67,6 +67,20 @@ export interface MapTarget {
 const BOUNDS_MAX_ZOOM = 18
 const ENTRANCE_SOURCE_ID = 'station-entrances'
 const ENTRANCE_LAYER_ID = 'station-entrances-icon'
+const ENTRANCE_LARGE_ZOOM = 18
+
+/** The entrances with the operator's symbol as the large marker, when that image was added to the map. */
+function withSymbol(map: maplibregl.Map, entrances: PointCollection | null | undefined, file: string | null | undefined): PointCollection {
+  if (!entrances) return { type: 'FeatureCollection', features: [] }
+  if (!file) return entrances
+  return {
+    ...entrances,
+    features: entrances.features.map((feature) => {
+      const name = logoIconName(String(feature.properties.icon).replace('entrance-', ''), file)
+      return map.hasImage(name) ? { ...feature, properties: { ...feature.properties, iconLarge: name } } : feature
+    }),
+  }
+}
 
 const SOURCE_ID = 'transit-routes'
 const CASING_LAYER_ID = 'routes-casing'
@@ -178,6 +192,8 @@ interface MapViewProps {
   target?: MapTarget
   /** The entrances of the selected station, drawn as icons on the map. Null when no station is selected. */
   entrances?: PointCollection | null
+  /** The Commons file of the operator's symbol, shown on the entrance markers instead of the mode icon. */
+  entranceSymbol?: string | null
   setKnown: Dispatch<SetStateAction<RouteSource[]>>
   setSelectedId: Dispatch<SetStateAction<number | null>>
   /** The line key of the selected line, or null. The other lines and stations are faded. */
@@ -217,6 +233,7 @@ interface MapViewProps {
 export function MapView({
   target,
   entrances,
+  entranceSymbol,
   setKnown,
   setSelectedId,
   selectedKey,
@@ -865,7 +882,7 @@ export function MapView({
     if (!map) return
     let cancelled = false
     const apply = async () => {
-      await ensureEntranceIcons(map).catch(() => undefined)
+      await ensureEntranceIcons(map, entranceSymbol).catch(() => undefined)
       if (cancelled || !map.getStyle()) return
       if (!map.getSource(ENTRANCE_SOURCE_ID)) {
         map.addSource(ENTRANCE_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
@@ -874,10 +891,21 @@ export function MapView({
           type: 'symbol',
           source: ENTRANCE_SOURCE_ID,
           minzoom: STOP_MIN_ZOOM,
-          layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+          layout: {
+            // Small tiles show only how the entrance is used; from zoom 18 the marker also shows the transport mode.
+            'icon-image': ['step', ['zoom'], ['get', 'icon'], ENTRANCE_LARGE_ZOOM, ['get', 'iconLarge']],
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true,
+            'text-field': ['step', ['zoom'], '', 17, ['get', 'ref']],
+            'text-font': ['Noto Sans Regular'],
+            'text-size': 11,
+            'text-offset': [0, 1.4],
+            'text-anchor': 'top',
+          },
+          paint: { 'text-color': '#1b2430', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
         })
       }
-      map.getSource<maplibregl.GeoJSONSource>(ENTRANCE_SOURCE_ID)?.setData(entrances ?? { type: 'FeatureCollection', features: [] })
+      map.getSource<maplibregl.GeoJSONSource>(ENTRANCE_SOURCE_ID)?.setData(withSymbol(map, entrances, entranceSymbol))
     }
     const run = () => void apply()
     if (map.isStyleLoaded()) run()
@@ -886,7 +914,7 @@ export function MapView({
       cancelled = true
       map.off('idle', run)
     }
-  }, [entrances])
+  }, [entrances, entranceSymbol])
 
   // A place or line chosen in the search moves the map there. The map then loads the lines of the new view.
   useEffect(() => {

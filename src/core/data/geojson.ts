@@ -2,7 +2,9 @@ import { resolveColour } from './colour'
 import { groupLines, lineKey } from './lines'
 import { profileParts, smoothOffsets } from './lanes'
 import { laneProfiles, type Run } from './parallel'
+import { parseRefKey } from '@/core/osm/model'
 import { metresBetween } from '@/core/osm/geometry'
+import { entranceUse } from './station-entrances'
 import { stopAreaOf, type Platform, type RouteSource, type Stop } from './route'
 
 export interface PointFeature {
@@ -693,15 +695,6 @@ export function unsharedRoutes(routes: readonly RouteSource[]): RouteSource[] {
   }))
 }
 
-/** How a station entrance may be used, from the member role. */
-export type EntranceUse = 'entry' | 'exit' | 'both'
-
-export function entranceUse(role: string | undefined): EntranceUse {
-  if (role?.endsWith('entry_only')) return 'entry'
-  if (role?.endsWith('exit_only')) return 'exit'
-  return 'both'
-}
-
 /** The entrances of the station area that holds the stop, as points with the icon that shows how they can be used. */
 export function stationEntrancesToGeoJSON(route: RouteSource, stop: Stop): PointCollection {
   const area = stopAreaOf(route, stop.key)
@@ -710,7 +703,13 @@ export function stationEntrancesToGeoJSON(route: RouteSource, stop: Stop): Point
     .map((member) => ({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [member.lon as number, member.lat as number] },
-      properties: { icon: `entrance-${entranceUse(member.role)}`, name: member.name ?? '' },
+      properties: {
+        icon: `entrance-${entranceUse(member.role)}`,
+        // From the highest zoom the marker also shows the transport mode of the route.
+        iconLarge: `entrance-${entranceUse(member.role)}-${route.tags.route ?? 'other'}`,
+        name: member.name ?? '',
+        ref: tagsOfRef(route, member.key),
+      },
     }))
   return { type: 'FeatureCollection', features }
 }
@@ -728,4 +727,15 @@ export function stationExtent(route: RouteSource, stop: Stop, details: StationDe
   const lons = points.map((point) => point[0])
   const lats = points.map((point) => point[1])
   return [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]]
+}
+
+/** The ref tag of a node or way the route's data holds, or an empty string. */
+function tagsOfRef(route: RouteSource, key: string): string {
+  const ref = parseRefKey(key)
+  if (!ref || ref.type === 'relation') return ''
+  for (const data of [route.raw?.data, route.raw?.stopAreas]) {
+    const element = data?.[ref.type === 'node' ? 'nodes' : 'ways'].get(ref.id)
+    if (element) return element.tags.ref ?? ''
+  }
+  return ''
 }
