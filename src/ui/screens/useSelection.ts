@@ -4,6 +4,7 @@ import { stationDetails, stationExtent } from '@/core/data/geojson'
 import { type RouteSource, type Stop } from '@/core/data/route'
 import { lineVariants, routeCentre } from '@/core/data/lines'
 import { formatHash, parseSelection, type MapPosition, type Selection } from '@/core/map/position'
+import { parseRefKey, type OsmRef, type RefKey } from '@/core/osm/model'
 import { viewToReturnTo } from '@/core/map/return-view'
 import type { MapTarget } from '@/ui/map/MapView'
 
@@ -15,6 +16,9 @@ export function useSelection(
 ) {
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [selectedStop, setSelectedStop] = useState<Stop | null>(null)
+  // The selected OSM object (a stop position, platform or entrance), by its RefKey. It stands on its own;
+  // the selected route, when there is one, is only the context it was opened from.
+  const [selectedObjectKey, setSelectedObjectKey] = useState<RefKey | null>(null)
   // Whether the selected route's own page is open. Otherwise the line's page shows, with all its routes lit.
   const [routeOpen, setRouteOpen] = useState(false)
   // The id of the selected line, mirrored for the map's click handler. The view from when the line was opened.
@@ -22,6 +26,7 @@ export function useSelection(
   const savedViewRef = useRef<MapPosition | null>(null)
   // The station named in the link, kept until its line is loaded.
   const pendingStation = useRef<string | null>(parseSelection(window.location.hash).station)
+  const pendingObject = useRef<RefKey | null>(parseSelection(window.location.hash).object ?? null)
 
   const selectedRoute = known.find((route) => route.id === selectedId)
   const variants = selectedRoute ? lineVariants(known, selectedRoute.id) : []
@@ -30,6 +35,7 @@ export function useSelection(
   // A station moves the map to it and opens its panel.
   const chooseStop = (stop: Stop) => {
     setSelectedStop(stop)
+    setSelectedObjectKey(null)
     // The map frames the whole station: its stops, platforms and entrances.
     const bounds = selectedRoute ? stationExtent(selectedRoute, stop, stationDetails(variants, selectedRoute, stop)) : undefined
     setTarget({ lat: stop.lat, lon: stop.lon, zoom: 17, id: Date.now(), bounds })
@@ -45,6 +51,7 @@ export function useSelection(
     // Another line clears the station of the last one.
     if (next !== selectedIdRef.current) {
       setSelectedStop(null)
+      setSelectedObjectKey(null)
       setRouteOpen(false)
     }
     selectedIdRef.current = next
@@ -60,29 +67,47 @@ export function useSelection(
     if (!selectedRoute || pendingStation.current === null) return
     const stop = (selectedRoute.stops ?? []).find((candidate) => candidate.key === pendingStation.current)
     pendingStation.current = null
-    if (stop) setSelectedStop(stop)
+    if (stop) {
+      setSelectedStop(stop)
+      if (pendingObject.current) setSelectedObjectKey(pendingObject.current)
+    }
+    pendingObject.current = null
   }, [selectedRoute])
 
-  // The line and station are kept in the hash. A new line is a new history entry, so Back returns to the list.
-  // Nothing is written when the hash already says so, which covers a link being opened and Back.
+
+  // Esc closes the selected object and leaves the station and line as they are.
   useEffect(() => {
-    const next: Selection = { line: selectedId, station: selectedStop?.key ?? null }
+    if (!selectedObjectKey) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) setSelectedObjectKey(null)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [selectedObjectKey])
+
+  // The line, station and object are kept in the hash. Opening a line or an object is a new history entry, so Back
+  // returns to the list or the station. Closing an object is replaced, not pushed. Nothing is written when the hash already says so.
+  useEffect(() => {
+    const next: Selection = { line: selectedId, station: selectedStop?.key ?? null, object: selectedObjectKey }
     const current = parseSelection(window.location.hash)
-    if (current.line === next.line && current.station === next.station) return
+    if (current.line === next.line && current.station === next.station && current.object === next.object) return
     const view = viewRef.current()
     if (!view) return
     const hash = formatHash(view, next)
-    if (current.line !== next.line) window.history.pushState(null, '', hash)
+    const opening = next.object !== null && next.object !== current.object
+    if (current.line !== next.line || opening) window.history.pushState(null, '', hash)
     else window.history.replaceState(null, '', hash)
-  }, [selectedId, selectedStop, viewRef])
+  }, [selectedId, selectedStop, selectedObjectKey, viewRef])
 
-  // Back and forward move between lines that were opened from the list.
+  // Back and forward move between lines and objects that were opened from the list.
   useEffect(() => {
     const onPopState = () => {
-      const { line } = parseSelection(window.location.hash)
-      if (line === selectedIdRef.current) return
-      if (line === null) setSelectedStop(null)
-      selectLine(line)
+      const { line, object } = parseSelection(window.location.hash)
+      if (line !== selectedIdRef.current) {
+        if (line === null) setSelectedStop(null)
+        selectLine(line)
+      }
+      setSelectedObjectKey(object ?? null)
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
@@ -92,6 +117,7 @@ export function useSelection(
   const chooseLine = (group: RouteSource[]) => {
     savedViewRef.current = viewToReturnTo(savedViewRef.current, viewRef.current())
     setSelectedStop(null)
+    setSelectedObjectKey(null)
     setRouteOpen(false)
     selectLine(group[0].id)
     const centre = routeCentre(group[0])
@@ -99,5 +125,29 @@ export function useSelection(
   }
 
 
-  return { selectedRoute, variants, stationList, stationIndex, selectedStop, setSelectedStop, selectLine, chooseLine, chooseStop, routeOpen, setRouteOpen }
+  const selectedObject: OsmRef | null = selectedObjectKey ? (parseRefKey(selectedObjectKey) ?? null) : null
+  // A stop from a list: the map frames it and its object page opens. The station page is not used for it.
+  const openStop = (stop: Stop) => {
+    const bounds = selectedRoute ? stationExtent(selectedRoute, stop, stationDetails(variants, selectedRoute, stop)) : undefined
+    setTarget({ lat: stop.lat, lon: stop.lon, zoom: 17, id: Date.now(), bounds })
+    setSelectedStop(null)
+    setSelectedObjectKey(stop.key)
+  }
+  return {
+    selectedRoute,
+    variants,
+    stationList,
+    stationIndex,
+    selectedStop,
+    setSelectedStop,
+    selectedObject,
+    selectedObjectKey,
+    selectObject: setSelectedObjectKey,
+    openStop,
+    selectLine,
+    chooseLine,
+    chooseStop,
+    routeOpen,
+    setRouteOpen,
+  }
 }

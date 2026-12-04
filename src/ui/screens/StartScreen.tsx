@@ -12,6 +12,8 @@ import { ChangesView } from '@/ui/panel/ChangesView'
 import { useNetworkSymbol } from '@/ui/components/useNetworkSymbol'
 import { useDrafts } from '@/ui/edits/useDrafts'
 import { StationView } from '@/ui/panel/StationView'
+import { ObjectView } from '@/ui/objects/ObjectView'
+import { objectInfo } from '@/ui/objects/object-info'
 import { displayLineName } from '@/ui/format'
 import { AccountChip } from '@/ui/auth/AccountChip'
 import { resolvePanelView } from '@/core/map/panel-view'
@@ -84,7 +86,7 @@ export function StartScreen() {
   }, [hasPending])
 
   // The selected line, station and the effects that keep them in step with the map and the link.
-  const { selectedRoute, variants, stationList, stationIndex, selectedStop, setSelectedStop, selectLine, chooseLine, chooseStop, routeOpen, setRouteOpen } = useSelection(
+  const { selectedRoute, variants, stationList, stationIndex, selectedStop, setSelectedStop, selectedObjectKey, selectObject, openStop, selectLine, chooseLine, chooseStop, routeOpen, setRouteOpen } = useSelection(
     known,
     viewRef,
     refreshItemRef,
@@ -93,6 +95,7 @@ export function StartScreen() {
   const view = resolvePanelView({
     hasLine: !!selectedRoute,
     hasStation: !!selectedRoute && !!selectedStop && stationIndex >= 0,
+    hasObject: selectedObjectKey !== null,
     changesOpen,
     pendingCount: drafts.pending.length,
   })
@@ -172,7 +175,7 @@ export function StartScreen() {
             setSelectedStop(null)
             setRouteOpen(false)
           }}
-          onChooseStop={chooseStop}
+          onChooseStop={openStop}
           onFocusIssue={(at) => (at.stop ? chooseStop(at.stop) : setTarget({ lat: at.lat, lon: at.lon, zoom: 15, id: Date.now() }))}
           onBack={() => {
             setSelectedStop(null)
@@ -206,6 +209,19 @@ export function StartScreen() {
           total={stationList.length}
           lineName={displayLineName(lineHeader(selectedRoute))}
           onBack={() => setSelectedStop(null)}
+          onSelectObject={selectObject}
+        />
+        ) : null}
+        object={selectedObjectKey ? (
+        <ObjectView
+          info={objectInfo(selectedObjectKey, known, selectedRoute ?? null)}
+          context={selectedRoute ?? null}
+          backLabel={selectedRoute ? displayLineName(lineHeader(selectedRoute)) : 'Lines'}
+          onBack={() => selectObject(null)}
+          onOpenRoute={(route, key) => {
+            selectLine(route.id)
+            selectObject(key)
+          }}
         />
         ) : null}
       />

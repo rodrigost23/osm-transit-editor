@@ -13,9 +13,10 @@ import { PanelBody } from './PanelBody'
 import { OsmId } from './OsmId'
 import { RawTags } from './RawTags'
 import { tagsOfKey, tagsOfStopArea } from './raw-tags'
-import { parseRefKey } from '@/core/osm/model'
+import { parseRefKey, type RefKey } from '@/core/osm/model'
 import { MapIcon } from '@/ui/map-icons/MapIcon'
 import { itemKindOf } from '@/ui/map-icons/item-kind'
+import { ObjectRow } from '@/ui/objects/ObjectRow'
 
 export interface StationViewProps {
   stop: Stop
@@ -28,6 +29,8 @@ export interface StationViewProps {
   total: number
   lineName: string
   onBack: () => void
+  /** Opens an object of the station (a stop position, platform or entrance) in its own page. */
+  onSelectObject: (key: RefKey) => void
 }
 
 /** A member role in plain words. Only entry and exit restrictions are worth a note. */
@@ -37,22 +40,27 @@ function roleNote(role: string | undefined): string {
   return ''
 }
 
-/** One row of a card: marker, name, a small caption and an optional note on the right. */
-function Row({ icon, name, caption, note, dashed, role, osmKey, route, children }: { icon: ReactNode; name: ReactNode; caption?: ReactNode; note?: string; dashed?: boolean; role?: string; osmKey?: string; route?: RouteSource; children?: ReactNode }) {
+/** One row of a card. A row with a key opens that object; its id and tags sit under it, outside the button. */
+function Row({ icon, name, caption, note, dashed, role, osmKey, route, onSelect }: { icon: ReactNode; name: ReactNode; caption?: ReactNode; note?: string; dashed?: boolean; role?: string; osmKey?: string; route?: RouteSource; onSelect?: (key: RefKey) => void }) {
   const ref = osmKey ? parseRefKey(osmKey) : undefined
   return (
-    <li className={cn('flex items-center gap-2.5 border-t border-border-subtle px-2.5 py-2 first:border-t-0 hover:bg-surface-hover', dashed && 'text-ink-subtle')}>
-      <span className="flex w-[22px] shrink-0 justify-center">{icon}</span>
-      <span className="min-w-0 flex-1 break-words">
-        {name}
-        {caption && <span className="text-caption block text-ink-subtle">{caption}</span>}
-        {role && role !== 'stop' && <span className="ui-code text-caption block text-ink-subtle">{role}</span>}
-        {ref && <OsmId type={ref.type} id={ref.id} className="text-caption" />}
-        {children}
-        {osmKey && route && <RawTags tags={tagsOfKey(route, osmKey)} />}
-      </span>
-      {note && <span className="text-caption shrink-0 rounded-sm border border-border px-1.5 text-ink-muted">{note}</span>}
-    </li>
+    <ObjectRow
+      icon={icon}
+      name={name}
+      caption={caption}
+      note={note}
+      dashed={dashed}
+      onSelect={osmKey && onSelect ? () => onSelect(osmKey) : undefined}
+      footer={
+        ref || (osmKey && route) ? (
+          <>
+            {ref && <OsmId type={ref.type} id={ref.id} />}
+            {role && role !== 'stop' && <span className="ui-code"> · {role}</span>}
+            {osmKey && route && <RawTags tags={tagsOfKey(route, osmKey)} />}
+          </>
+        ) : undefined
+      }
+    />
   )
 }
 
@@ -111,13 +119,14 @@ function entranceDescription(entrance: EntranceInfo): string {
   return [use, place, ...entrance.notes].filter(Boolean).join(' · ')
 }
 
-function EntranceRows({ entrances, route }: { entrances: readonly EntranceInfo[]; route: RouteSource }) {
+function EntranceRows({ entrances, route, onSelect }: { entrances: readonly EntranceInfo[]; route: RouteSource; onSelect: (key: RefKey) => void }) {
   return entrances.map((entrance) => (
     <Row
       key={entrance.key}
       icon={<MapIcon kind="entrance" use={entrance.use} />}
       osmKey={entrance.key}
       route={route}
+      onSelect={onSelect}
       role={entrance.role}
       name={
         <>
@@ -131,7 +140,7 @@ function EntranceRows({ entrances, route }: { entrances: readonly EntranceInfo[]
 }
 
 /** Entrances that share a name, as a counted group: what tells them apart is on each row. */
-function EntranceGroupCard({ group, route }: { group: EntranceGroup; route: RouteSource }) {
+function EntranceGroupCard({ group, route, onSelect }: { group: EntranceGroup; route: RouteSource; onSelect: (key: RefKey) => void }) {
   const visible = group.entrances.slice(0, ENTRANCE_GROUP_LIMIT)
   const hidden = group.entrances.slice(ENTRANCE_GROUP_LIMIT)
   const chips = [
@@ -155,13 +164,13 @@ function EntranceGroupCard({ group, route }: { group: EntranceGroup; route: Rout
         ))}
       </div>
       <ul>
-        <EntranceRows entrances={visible} route={route} />
+        <EntranceRows entrances={visible} route={route} onSelect={onSelect} />
       </ul>
       {hidden.length > 0 && (
         <details className="border-t border-border-subtle">
           <summary className="text-caption cursor-pointer px-2.5 py-1.5 text-accent">Show {hidden.length} more</summary>
           <ul>
-            <EntranceRows entrances={hidden} route={route} />
+            <EntranceRows entrances={hidden} route={route} onSelect={onSelect} />
           </ul>
         </details>
       )}
@@ -173,7 +182,7 @@ function EntranceGroupCard({ group, route }: { group: EntranceGroup; route: Rout
  * The stop view of the left column. First what is mapped in OSM (and what is missing), then the stop and platforms of the
  * selected route, the other routes of the line, the entrances grouped by name, and anything in the station this line does not use.
  */
-export function StationView({ stop, route, details, position, total, lineName, onBack }: StationViewProps) {
+export function StationView({ stop, route, details, position, total, lineName, onBack, onSelectObject }: StationViewProps) {
   const area = stopAreaOf(route, stop.key)
   const colour = resolveColour(lineColourTag([route])).colour
   const siblings = [route, ...details.otherStops.map((item) => item.route)]
@@ -190,6 +199,7 @@ export function StationView({ stop, route, details, position, total, lineName, o
           icon={<MapIcon kind="platform" state={state} colour={colour} />}
           osmKey={platform.key}
           route={owner}
+          onSelect={onSelectObject}
           name={platform.name || 'Platform'}
           caption={[platform.ref ? `ref ${platform.ref}` : '', platform.outline?.length ? 'area' : ''].filter(Boolean).join(' · ') || undefined}
           note={sharedWith > 0 ? `also in ${plural(sharedWith, 'route')}` : undefined}
@@ -273,13 +283,13 @@ export function StationView({ stop, route, details, position, total, lineName, o
         {area && <RawTags tags={tagsOfStopArea(route, area.id)} />}
 
         <Card title={routeLabel(route, siblings).text} hint={routeLabel(route, siblings).why} tag="this route" colour={colour} current>
-          <Row icon={<MapIcon kind="stop" colour={colour} />} osmKey={stop.key} route={route} name={displayStopName(stop.name) || 'Stop position'} caption="Stop position" role={stop.role} note={roleNote(stop.role)} />
+          <Row icon={<MapIcon kind="stop" colour={colour} />} osmKey={stop.key} route={route} onSelect={onSelectObject} name={displayStopName(stop.name) || 'Stop position'} caption="Stop position" role={stop.role} note={roleNote(stop.role)} />
           {platformRows(details.platforms, route, 'route')}
         </Card>
 
         {others.map(({ route: other, stop: otherStop, platforms }) => (
           <Card key={other.id} title={routeLabel(other, siblings).text} hint={routeLabel(other, siblings).why} tag="other route" colour={colour}>
-            <Row icon={<MapIcon kind="stop" state="other" colour={colour} />} osmKey={otherStop.key} route={other} name={displayStopName(otherStop.name) || 'Stop position'} caption="Stop position" role={otherStop.role} note={roleNote(otherStop.role)} />
+            <Row icon={<MapIcon kind="stop" state="other" colour={colour} />} osmKey={otherStop.key} route={other} onSelect={onSelectObject} name={displayStopName(otherStop.name) || 'Stop position'} caption="Stop position" role={otherStop.role} note={roleNote(otherStop.role)} />
             {platforms.length > 0 && platformRows(platforms, other, 'other')}
           </Card>
         ))}
@@ -289,10 +299,10 @@ export function StationView({ stop, route, details, position, total, lineName, o
             <Heading note={plural(entrances.length, 'entrance')}>Entrances</Heading>
             {groups.map((group) =>
               group.entrances.length > 1 ? (
-                <EntranceGroupCard key={group.name} group={group} route={route} />
+                <EntranceGroupCard key={group.name} group={group} route={route} onSelect={onSelectObject} />
               ) : (
                 <Card key={group.name}>
-                  <EntranceRows entrances={group.entrances} route={route} />
+                  <EntranceRows entrances={group.entrances} route={route} onSelect={onSelectObject} />
                 </Card>
               ),
             )}
@@ -304,7 +314,7 @@ export function StationView({ stop, route, details, position, total, lineName, o
             <Heading>Not used by this line</Heading>
             <Card dashed>
               {unlinked.map((member) => (
-                <Row key={member.key} icon={<MapIcon kind={itemKindOf(member.kind)} state="unused" />} osmKey={member.key} route={route} role={member.role} name={member.name || member.kind || 'Stop'} caption={member.kind} note={roleNote(member.role)} dashed />
+                <Row key={member.key} icon={<MapIcon kind={itemKindOf(member.kind)} state="unused" />} osmKey={member.key} route={route} onSelect={onSelectObject} role={member.role} name={member.name || member.kind || 'Stop'} caption={member.kind} note={roleNote(member.role)} dashed />
               ))}
             </Card>
           </>
