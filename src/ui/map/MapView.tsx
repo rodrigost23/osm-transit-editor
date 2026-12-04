@@ -532,7 +532,7 @@ export function MapView({
     let hoverStationLines: string[] = []
     applyHighlight.current = () => {
       // The layers exist once the style has loaded; until then there is nothing to restyle.
-      if (!map.getLayer(LAYER_ID)) return
+      if (!map.getLayer(STOP_LABEL_ID)) return
       updateArrows()
       const highlight: Highlight = {
         selectedKey: selectedKeyRef.current,
