@@ -13,7 +13,8 @@ import { useNetworkSymbol } from '@/ui/components/useNetworkSymbol'
 import { useDrafts } from '@/ui/edits/useDrafts'
 import { StationView } from '@/ui/panel/StationView'
 import { ObjectView } from '@/ui/objects/ObjectView'
-import { objectInfo } from '@/ui/objects/object-info'
+import { objectInfo, roleIn } from '@/ui/objects/object-info'
+import { haloOf } from '@/core/map/halo'
 import { displayLineName } from '@/ui/format'
 import { AccountChip } from '@/ui/auth/AccountChip'
 import { resolvePanelView } from '@/core/map/panel-view'
@@ -86,7 +87,7 @@ export function StartScreen() {
   }, [hasPending])
 
   // The selected line, station and the effects that keep them in step with the map and the link.
-  const { selectedRoute, variants, stationList, stationIndex, selectedStop, setSelectedStop, selectedObjectKey, selectObject, openStop, selectLine, chooseLine, chooseStop, routeOpen, setRouteOpen } = useSelection(
+  const { selectedRoute, variants, stationList, stationIndex, selectedStop, setSelectedStop, selectedObjectKey, selectObject, openStop, clearAll, selectLine, chooseLine, chooseStop, routeOpen, setRouteOpen } = useSelection(
     known,
     viewRef,
     refreshItemRef,
@@ -111,6 +112,8 @@ export function StartScreen() {
 
   const entrances = useMemo(() => (selectedRoute && selectedStop ? stationEntrancesToGeoJSON(selectedRoute, selectedStop) : null), [selectedRoute, selectedStop])
 
+  const halo = useMemo(() => haloOf(known, selectedObjectKey), [known, selectedObjectKey])
+
   const entranceSymbol = useNetworkSymbol(selectedRoute?.tags)
 
   return (
@@ -119,6 +122,10 @@ export function StartScreen() {
         target={target}
         entrances={entrances}
         entranceSymbol={entranceSymbol}
+        onSelectObject={selectObject}
+        onZoomTo={setTarget}
+        onClear={clearAll}
+        halo={halo}
         setKnown={setKnown}
         setSelectedId={selectLine}
         selectedKey={selectedRoute ? lineKey(selectedRoute) : null}
@@ -215,7 +222,8 @@ export function StartScreen() {
         object={selectedObjectKey ? (
         <ObjectView
           info={objectInfo(selectedObjectKey, known, selectedRoute ?? null)}
-          context={selectedRoute ?? null}
+          context={selectedRoute && roleIn(selectedRoute, selectedObjectKey) !== undefined ? selectedRoute : null}
+          onSelectObject={selectObject}
           backLabel={selectedRoute ? displayLineName(lineHeader(selectedRoute)) : 'Lines'}
           onBack={() => selectObject(null)}
           onOpenRoute={(route, key) => {

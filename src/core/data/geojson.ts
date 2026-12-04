@@ -84,6 +84,20 @@ export function dotImageName(colours: readonly string[]): string {
 /** Stops closer than this, in metres, belong to the same station, whatever their names. */
 export const STATION_RADIUS_METRES = 150
 
+/** The `area` property of a feature: the stop_area id as text, or nothing when there is none. */
+function areaProperty(id: number | undefined): { area?: string } {
+  return id === undefined ? {} : { area: String(id) }
+}
+
+/** The id of the loaded stop_area that holds a stop, or undefined when no loaded route knows one. */
+export function stopAreaIdOf(routes: readonly RouteSource[], key: string): number | undefined {
+  for (const route of routes) {
+    const area = stopAreaOf(route, key)
+    if (area) return area.id
+  }
+  return undefined
+}
+
 /**
  * The station of each stop, as the key of one stop of the station. Stops within STATION_RADIUS_METRES of
  * each other are joined, transitively, so a station on several tracks or in several modes is one station.
@@ -213,6 +227,8 @@ export function stopsToGeoJSON(routes: readonly RouteSource[]): PointCollection 
         type: 'Feature',
         geometry: { type: 'Point', coordinates },
         properties: {
+          ref: stop.key,
+          ...areaProperty(stopAreaIdOf(routes, stop.key)),
           name,
           label: firstOfStation ? name : '',
           primary: String(firstOfStation),
@@ -446,6 +462,8 @@ export interface SharedStationProperties {
   image: string
   /** The line keys of every line serving the station, as in stopsToGeoJSON. */
   lines: string[]
+  /** The id of the station's stop_area, as text, when it has one. */
+  area?: string
   /** Screen angle, in degrees, of the line across the track: the long side of the station's shape. */
   angle: number
 }
@@ -515,6 +533,8 @@ export function sharedStationsToGeoJSON(routes: readonly RouteSource[], zoom = 1
         colours,
         image: pillImageName(colours),
         name: names.get(identity) ?? '',
+        // The stop_area of the station's first stop, when it has one.
+        ...areaProperty(stopAreaIdOf(routes, [...station.stops][0])),
         angle,
         lines: [...station.lines.keys()].map((line) => lineKey(mains[line].route)),
       },
@@ -581,7 +601,7 @@ export function routesToGeoJSON(routes: readonly RouteSource[]): RouteCollection
 export interface LineFeature {
   type: 'Feature'
   geometry: { type: 'LineString'; coordinates: [number, number][] }
-  properties: { colour: string; lines?: string[] }
+  properties: { ref?: string; colour: string; lines?: string[] }
 }
 
 export interface LineFeatureCollection {
@@ -597,7 +617,7 @@ export function platformsOfStop(route: RouteSource, stop: Stop): Platform[] {
 export interface PolygonFeature {
   type: 'Feature'
   geometry: { type: 'Polygon'; coordinates: [number, number][][] }
-  properties: { colour: string; lines?: string[] }
+  properties: { ref?: string; colour: string; lines?: string[] }
 }
 
 export interface PolygonFeatureCollection {
@@ -617,10 +637,10 @@ function isClosed(outline: [number, number][]): boolean {
  * The platform outlines of the routes, once for each line that lists the platform, in that line's colour, so the
  * platform shows in the colour of the line that is selected. Platform nodes have no outline and are left out.
  */
-function platformOutlines(routes: readonly RouteSource[]): { outline: [number, number][]; colour: string; lines: string[] }[] {
+function platformOutlines(routes: readonly RouteSource[]): { key: string; outline: [number, number][]; colour: string; lines: string[] }[] {
   const colours = new Map<string, string>()
   const seen = new Set<string>()
-  const outlines: { outline: [number, number][]; colour: string; lines: string[] }[] = []
+  const outlines: { key: string; outline: [number, number][]; colour: string; lines: string[] }[] = []
   for (const route of [...routes].sort((a, b) => a.id - b.id)) {
     const line = lineKey(route)
     if (!colours.has(line)) colours.set(line, resolveColour(route.master?.tags.colour || route.tags.colour).colour)
@@ -628,7 +648,7 @@ function platformOutlines(routes: readonly RouteSource[]): { outline: [number, n
       const id = `${platform.key}|${line}`
       if (!platform.outline || seen.has(id)) continue
       seen.add(id)
-      outlines.push({ outline: platform.outline, colour: colours.get(line) as string, lines: [line] })
+      outlines.push({ key: platform.key, outline: platform.outline, colour: colours.get(line) as string, lines: [line] })
     }
   }
   return outlines
@@ -638,7 +658,7 @@ function platformOutlines(routes: readonly RouteSource[]): { outline: [number, n
 export function platformsToGeoJSON(routes: readonly RouteSource[]): LineFeatureCollection {
   const features: LineFeature[] = platformOutlines(routes)
     .filter(({ outline }) => !isClosed(outline))
-    .map(({ outline, colour, lines }) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: outline }, properties: { colour, lines } }))
+    .map(({ key, outline, colour, lines }) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: outline }, properties: { ref: key, colour, lines } }))
   return { type: 'FeatureCollection', features }
 }
 
@@ -646,7 +666,7 @@ export function platformsToGeoJSON(routes: readonly RouteSource[]): LineFeatureC
 export function platformAreasToGeoJSON(routes: readonly RouteSource[]): PolygonFeatureCollection {
   const features: PolygonFeature[] = platformOutlines(routes)
     .filter(({ outline }) => isClosed(outline))
-    .map(({ outline, colour, lines }) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [outline] }, properties: { colour, lines } }))
+    .map(({ key, outline, colour, lines }) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [outline] }, properties: { ref: key, colour, lines } }))
   return { type: 'FeatureCollection', features }
 }
 
@@ -708,7 +728,9 @@ export function stationEntrancesToGeoJSON(route: RouteSource, stop: Stop): Point
         // From the highest zoom the marker also shows the transport mode of the route.
         iconLarge: `entrance-${entranceUse(member.role)}-${route.tags.route ?? 'other'}`,
         name: member.name ?? '',
-        ref: tagsOfRef(route, member.key),
+        ref: member.key,
+        // The ref tag of the entrance, shown as its label.
+        code: tagsOfRef(route, member.key),
       },
     }))
   return { type: 'FeatureCollection', features }

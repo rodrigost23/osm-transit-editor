@@ -15,6 +15,9 @@ import { describeError, RouteLoader } from '@/core/data/route-loader'
 import { LayeredStore, MemoryStore } from '@/core/data/store'
 import { formatHash, parseHash, parseSelection, type MapPosition } from '@/core/map/position'
 import { cameraPadding, NO_PADDING } from '@/core/map/padding'
+import { pickClick, type ClickLayers } from '@/core/map/click'
+import { EMPTY_HALO, type HaloCollection } from '@/core/map/halo'
+import { addHalo, setHalo } from './selection-halo'
 import { LOCATE_TIMEOUT_MS, LOCATE_ZOOM, locateErrorMessage } from '@/core/map/locate'
 import { baseStyleUrl } from './base-style'
 import type { DraftView } from '@/ui/edits/useDrafts'
@@ -114,8 +117,17 @@ const PLATFORM_AREA_LINE_LAYER_ID = 'transit-platform-areas-line'
 // Stations served by two lines are drawn as a pill over their dot, with the colour of each line.
 const PILL_SOURCE_ID = 'transit-shared-stations'
 const PILL_LAYER_ID = 'transit-shared-stations-pill'
-// Layers a pointer can hover: the lines and the stations.
-const HOVER_LAYERS = [LAYER_ID, OVERVIEW_LAYER_ID, STOP_LAYER_ID, STOP_ALL_LAYER_ID, PILL_LAYER_ID]
+// The layers a click can pick, by kind. A click on one of them selects it; see pickClick for the priority.
+const CLICK_LAYERS: ClickLayers = {
+  entrance: [ENTRANCE_LAYER_ID],
+  platform: [PLATFORM_LAYER_ID, PLATFORM_AREA_FILL_LAYER_ID, PLATFORM_AREA_LINE_LAYER_ID],
+  stop: [STOP_ALL_LAYER_ID, STOP_LABEL_ID],
+  station: [STOP_LAYER_ID],
+  pill: [PILL_LAYER_ID],
+  line: [LAYER_ID, OVERVIEW_LAYER_ID],
+}
+// Layers a pointer can hover: the lines, the stations and the objects of a station. Names are clickable, not hovered.
+const HOVER_LAYERS = [...CLICK_LAYERS.line, ...CLICK_LAYERS.entrance, ...CLICK_LAYERS.platform, STOP_ALL_LAYER_ID, ...CLICK_LAYERS.station, ...CLICK_LAYERS.pill]
 // Badges are too crowded to read below this zoom.
 // Stations are drawn, and named, from this zoom on.
 const STOP_MIN_ZOOM = 14
@@ -195,6 +207,14 @@ interface MapViewProps {
   /** The Commons file of the operator's symbol, shown on the entrance markers instead of the mode icon. */
   entranceSymbol?: string | null
   setKnown: Dispatch<SetStateAction<RouteSource[]>>
+  /** A click on an OSM object (a RefKey) selects it. */
+  onSelectObject: (key: RefKey) => void
+  /** Moves the map, the same way a station chosen in the panel does. Used to zoom in on a station that is not an object. */
+  onZoomTo: (target: MapTarget) => void
+  /** A click on empty map clears the object and the line. */
+  onClear: () => void
+  /** The ring or outline around the selected object. */
+  halo?: HaloCollection
   setSelectedId: Dispatch<SetStateAction<number | null>>
   /** The line key of the selected line, or null. The other lines and stations are faded. */
   selectedKey: string | null
@@ -235,6 +255,10 @@ export function MapView({
   entrances,
   entranceSymbol,
   setKnown,
+  onSelectObject,
+  onZoomTo,
+  onClear,
+  halo,
   setSelectedId,
   selectedKey,
   selectedRouteId,
@@ -270,6 +294,10 @@ export function MapView({
   // What went wrong with the last locate request, or null.
   const [locateError, setLocateError] = useState<string | null>(null)
   const hiddenModesRef = useRef<ReadonlySet<string>>(hiddenModes)
+  const onSelectObjectRef = useRef(onSelectObject)
+  const onClearRef = useRef(onClear)
+  const onZoomRef = useRef(onZoomTo)
+  const haloRef = useRef<HaloCollection>(halo ?? EMPTY_HALO)
   const redraw = useRef<() => void>(() => {})
 
   useEffect(() => {
@@ -279,6 +307,19 @@ export function MapView({
     hoveredKeyRef.current = hoveredKey
     applyHighlight.current()
   }, [selectedKey, selectedRouteId, focusRouteId, hoveredKey])
+
+  useEffect(() => {
+    onSelectObjectRef.current = onSelectObject
+    onClearRef.current = onClear
+    onZoomRef.current = onZoomTo
+  }, [onSelectObject, onClear, onZoomTo])
+
+  // The halo follows the selected object. Its source is added once, with the other layers.
+  useEffect(() => {
+    haloRef.current = halo ?? EMPTY_HALO
+    const map = mapRef.current
+    if (map?.getSource('selection-halo')) setHalo(map, haloRef.current)
+  }, [halo])
 
   useEffect(() => {
     hiddenModesRef.current = hiddenModes
@@ -769,20 +810,27 @@ export function MapView({
         layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 0.9], 'text-anchor': 'top' },
         paint: { 'text-color': '#1b2430', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
       })
-      // Clicking a line selects it, and clicking the selected line again clears the selection.
-      map.on('click', [LAYER_ID, OVERVIEW_LAYER_ID], (event) => {
-        const id = Number(event.features?.[0]?.properties?.relationId)
-        if (!Number.isFinite(id)) return
-        setSelectedId((current) => {
-          const selectedRoute = current === null ? undefined : seen.get(current)
-          const route = seen.get(id)
-          return selectedRoute && route && lineKey(selectedRoute) === lineKey(route) ? null : id
-        })
-      })
-      // A click on empty map clears the selection. Clicks on lines and stations do not.
+      // The selection halo sits under the names and above the lines and stops.
+      addHalo(map, STOP_LABEL_ID, haloRef.current)
+      // One click handler: the features under the pointer are queried once and pickClick chooses what the click does.
       map.on('click', (event) => {
-        const layers = [...HOVER_LAYERS, PILL_LAYER_ID, STOP_LABEL_ID].filter((id) => map.getLayer(id))
-        if (map.queryRenderedFeatures(event.point, { layers }).length === 0) setSelectedId(null)
+        const layers = [...HOVER_LAYERS, STOP_LABEL_ID].filter((id) => map.getLayer(id))
+        const hits = map.queryRenderedFeatures(event.point, { layers }).map((feature) => ({
+          layer: feature.layer.id,
+          properties: feature.properties ?? {},
+          at: feature.geometry.type === 'Point' ? (feature.geometry.coordinates as [number, number]) : ([event.lngLat.lng, event.lngLat.lat] as [number, number]),
+        }))
+        const action = pickClick(hits, CLICK_LAYERS)
+        if (action.type === 'object') onSelectObjectRef.current(action.key)
+        else if (action.type === 'zoom') onZoomRef.current({ lat: action.at[1], lon: action.at[0], zoom: Math.max(map.getZoom() + 2, STOP_MIN_ZOOM), id: Date.now() })
+        else if (action.type === 'line') {
+          // Clicking a line selects it, and clicking the selected line again clears the selection.
+          setSelectedId((current) => {
+            const selectedRoute = current === null ? undefined : seen.get(current)
+            const route = seen.get(action.id)
+            return selectedRoute && route && lineKey(selectedRoute) === lineKey(route) ? null : action.id
+          })
+        } else onClearRef.current()
       })
       // Hovering a line or station highlights it and shows a pointer. A line is also reported to
       // the parent, which highlights its item in the list.
@@ -896,7 +944,7 @@ export function MapView({
             'icon-image': ['step', ['zoom'], ['get', 'icon'], ENTRANCE_LARGE_ZOOM, ['get', 'iconLarge']],
             'icon-allow-overlap': true,
             'icon-ignore-placement': true,
-            'text-field': ['step', ['zoom'], '', 17, ['get', 'ref']],
+            'text-field': ['step', ['zoom'], '', 17, ['get', 'code']],
             'text-font': ['Noto Sans Regular'],
             'text-size': 11,
             'text-offset': [0, 1.4],

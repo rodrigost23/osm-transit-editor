@@ -18,7 +18,11 @@ export function useSelection(
   const [selectedStop, setSelectedStop] = useState<Stop | null>(null)
   // The selected OSM object (a stop position, platform or entrance), by its RefKey. It stands on its own;
   // the selected route, when there is one, is only the context it was opened from.
-  const [selectedObjectKey, setSelectedObjectKey] = useState<RefKey | null>(null)
+  const [selectedObjectKey, setSelectedObjectKey] = useState<RefKey | null>(() => {
+    const { station, object } = parseSelection(window.location.hash)
+    // An object in the link opens at once, unless it waits for its station.
+    return station ? null : (object ?? null)
+  })
   // Whether the selected route's own page is open. Otherwise the line's page shows, with all its routes lit.
   const [routeOpen, setRouteOpen] = useState(false)
   // The id of the selected line, mirrored for the map's click handler. The view from when the line was opened.
@@ -26,7 +30,7 @@ export function useSelection(
   const savedViewRef = useRef<MapPosition | null>(null)
   // The station named in the link, kept until its line is loaded.
   const pendingStation = useRef<string | null>(parseSelection(window.location.hash).station)
-  const pendingObject = useRef<RefKey | null>(parseSelection(window.location.hash).object ?? null)
+  const pendingObject = useRef<RefKey | null>(parseSelection(window.location.hash).station ? (parseSelection(window.location.hash).object ?? null) : null)
 
   const selectedRoute = known.find((route) => route.id === selectedId)
   const variants = selectedRoute ? lineVariants(known, selectedRoute.id) : []
@@ -125,6 +129,13 @@ export function useSelection(
   }
 
 
+  // A click on empty map: no object, no station, no line.
+  const clearAll = useCallback(() => {
+    setSelectedStop(null)
+    setSelectedObjectKey(null)
+    selectLine(null)
+  }, [selectLine])
+
   const selectedObject: OsmRef | null = selectedObjectKey ? (parseRefKey(selectedObjectKey) ?? null) : null
   // A stop from a list: the map frames it and its object page opens. The station page is not used for it.
   const openStop = (stop: Stop) => {
@@ -144,6 +155,7 @@ export function useSelection(
     selectedObjectKey,
     selectObject: setSelectedObjectKey,
     openStop,
+    clearAll,
     selectLine,
     chooseLine,
     chooseStop,

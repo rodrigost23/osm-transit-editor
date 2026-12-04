@@ -107,7 +107,7 @@ describe('platformsToGeoJSON and platformsOfStop', () => {
     ])
     expect(collection).toEqual({
       type: 'FeatureCollection',
-      features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: outline }, properties: { colour: '#ff0000', lines: ['||'] } }],
+      features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: outline }, properties: { ref: 'w5', colour: '#ff0000', lines: ['||'] } }],
     })
   })
 
@@ -116,8 +116,8 @@ describe('platformsToGeoJSON and platformsOfStop', () => {
     const yellow = { ...route(2, '#ffcc00', [platform]), tags: { colour: '#ffcc00', ref: 'B' } }
     const features = platformsToGeoJSON([blue, yellow]).features
     expect(features.map((feature) => feature.properties)).toEqual([
-      { colour: '#0000ff', lines: ['A||'] },
-      { colour: '#ffcc00', lines: ['B||'] },
+      { ref: 'w5', colour: '#0000ff', lines: ['A||'] },
+      { ref: 'w5', colour: '#ffcc00', lines: ['B||'] },
     ])
   })
 
@@ -127,7 +127,7 @@ describe('platformsToGeoJSON and platformsOfStop', () => {
     const routes = [route(2, '#00aa00', [area, platform])]
     expect(platformAreasToGeoJSON(routes)).toEqual({
       type: 'FeatureCollection',
-      features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: { colour: '#00aa00', lines: ['||'] } }],
+      features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: { ref: 'w6', colour: '#00aa00', lines: ['||'] } }],
     })
     expect(platformsToGeoJSON(routes).features.map((feature) => feature.geometry.coordinates)).toEqual([outline])
   })
@@ -160,9 +160,9 @@ describe('stopsToGeoJSON', () => {
       route(3, '#ff0000', [stop, { ...stop, key: 'n2', lat: -22.9001, lon: -43.1801 }, { ...stop, key: 'n3', name: 'Uruguai' }]),
     ])
     expect(collection.features.map((feature) => feature.properties)).toEqual([
-      { name: 'Carioca', label: 'Carioca', primary: 'true', pill: 'false', colour: '#ff0000', lines: ['||'], stopLines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
-      { name: 'Carioca', label: '', primary: 'false', pill: 'false', colour: '#ff0000', lines: ['||'], stopLines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
-      { name: 'Carioca', label: '', primary: 'false', pill: 'false', colour: '#ff0000', lines: ['||'], stopLines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
+      { ref: 'n1', name: 'Carioca', label: 'Carioca', primary: 'true', pill: 'false', colour: '#ff0000', lines: ['||'], stopLines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
+      { ref: 'n2', name: 'Carioca', label: '', primary: 'false', pill: 'false', colour: '#ff0000', lines: ['||'], stopLines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
+      { ref: 'n3', name: 'Carioca', label: '', primary: 'false', pill: 'false', colour: '#ff0000', lines: ['||'], stopLines: ['||'], colours: ['#ff0000'], image: 'dot-#ff0000' },
     ])
     expect(collection.features[0].geometry).toEqual({ type: 'Point', coordinates: [-43.18, -22.9] })
     expect(collection.features[1].geometry).toEqual({ type: 'Point', coordinates: [-43.1801, -22.9001] })

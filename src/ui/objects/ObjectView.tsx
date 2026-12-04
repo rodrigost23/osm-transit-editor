@@ -14,6 +14,7 @@ import { FieldList } from './FieldList'
 import { TagList } from './TagList'
 import { fieldRows } from './presets'
 import type { ObjectInfo } from './object-info'
+import { MapIcon } from '@/ui/map-icons/MapIcon'
 
 export interface ObjectViewProps {
   info: ObjectInfo
@@ -23,6 +24,8 @@ export interface ObjectViewProps {
   onBack: () => void
   /** Opens a route of the "Used by" list, with this object as its page. */
   onOpenRoute: (route: RouteSource, key: RefKey) => void
+  /** Opens a member of a stop_area. */
+  onSelectObject?: (key: RefKey) => void
 }
 
 function Heading({ children, note }: { children: ReactNode; note?: string }) {
@@ -43,7 +46,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-export function ObjectView({ info, context, backLabel, onBack, onOpenRoute }: ObjectViewProps) {
+export function ObjectView({ info, context, backLabel, onBack, onOpenRoute, onSelectObject }: ObjectViewProps) {
   const routes = info.usedBy.map((usage) => usage.route)
   const place = info.inRoute
   return (
@@ -64,6 +67,29 @@ export function ObjectView({ info, context, backLabel, onBack, onOpenRoute }: Ob
           </section>
         )}
 
+        {info.members ? (
+          <section className="space-y-2">
+            <Heading>Members</Heading>
+            {info.members.length === 0 ? (
+              <PanelMessage>This stop area has no members.</PanelMessage>
+            ) : (
+              <ul className="overflow-hidden rounded-lg border border-border">
+                {info.members.map((member) => (
+                  <ObjectRow
+                    key={member.key}
+                    icon={<MapIcon kind={member.kind} />}
+                    name={member.name}
+                    caption={member.kindLabel}
+                    note={member.role || undefined}
+                    onSelect={onSelectObject ? () => onSelectObject(member.key) : undefined}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+        ) : null}
+
+        {!info.members && (<>
         <section className="space-y-2">
           <Heading note="loaded routes only">Used by</Heading>
           {info.usedBy.length === 0 ? (
@@ -95,6 +121,8 @@ export function ObjectView({ info, context, backLabel, onBack, onOpenRoute }: Ob
         </section>
 
         <TagList tags={info.tags} />
+        </>)}
+        {info.members && info.tags && <TagList tags={info.tags} />}
       </PanelBody>
     </PanelShell>
   )
