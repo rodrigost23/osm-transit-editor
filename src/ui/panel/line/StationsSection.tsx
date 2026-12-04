@@ -12,15 +12,15 @@ export interface StationsSectionProps {
   onChooseStop: (stop: Stop) => void
 }
 
-/** The stations of the selected route in order. Choosing one opens it in the station view. */
+/** The stops of the selected route in order. Choosing one opens it. */
 export function StationsSection({ stops, variants, current, onChooseStop }: StationsSectionProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="px-4 pb-2">
-        <span className="ui-overline">Stations in route order</span>
+        <span className="ui-overline">Stops</span>
         <span className="ui-code float-right text-ink-subtle">{stops.length}</span>
       </div>
-      {stops.length === 0 && <PanelMessage>No stations loaded for this direction.</PanelMessage>}
+      {stops.length === 0 && <PanelMessage>No stops loaded for this direction.</PanelMessage>}
       <ol className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {stops.map((stop, index) => {
           const ref = parseRefKey(stop.key)

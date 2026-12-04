@@ -3,7 +3,7 @@ import { CircleDot, DoorOpen, LogIn, LogOut } from 'lucide-react'
 import { entranceUse, lineColourTag, type StationDetails } from '@/core/data/geojson'
 import { stopAreaOf, type Platform, type RouteSource, type Stop, type StopAreaMember } from '@/core/data/route'
 import { resolveColour } from '@/core/data/colour'
-import { directionLabel, displayStopName } from '@/ui/format'
+import { displayStopName, routeLabel } from '@/ui/format'
 import { cn } from '@/lib/utils'
 import { PanelShell } from './PanelShell'
 import { PanelHeader } from './PanelHeader'
@@ -55,6 +55,7 @@ function Row({ marker, name, caption, note, dashed, role }: { marker: Marker; na
       <span className="min-w-0 flex-1 break-words">
         {name}
         {caption && <span className="text-caption block text-ink-subtle">{caption}</span>}
+        {role && role !== 'stop' && <span className="ui-code text-caption block text-ink-subtle">{role}</span>}
       </span>
       {note && <span className="text-caption shrink-0 rounded-sm border border-border px-1.5 text-ink-muted">{note}</span>}
     </li>
@@ -62,13 +63,13 @@ function Row({ marker, name, caption, note, dashed, role }: { marker: Marker; na
 }
 
 /** A bordered card of rows. The selected route's card is outlined in the accent. */
-function Card({ title, tag, colour, current, dashed, children }: { title?: string; tag?: string; colour?: string; current?: boolean; dashed?: boolean; children: ReactNode }) {
+function Card({ title, hint, tag, colour, current, dashed, children }: { title?: string; hint?: string; tag?: string; colour?: string; current?: boolean; dashed?: boolean; children: ReactNode }) {
   return (
     <div className={cn('overflow-hidden rounded-lg border', current ? 'border-accent shadow-[0_0_0_1px_var(--color-accent)]' : dashed ? 'border-dashed border-border-control' : 'border-border')}>
       {title && (
         <div className={cn('flex items-center gap-2 px-2.5 py-2 font-semibold', current ? 'bg-accent-tint' : 'bg-surface-sunken')}>
           <span aria-hidden className="h-3 w-1 shrink-0 rounded-sm" style={{ background: colour }} />
-          <span className="min-w-0 flex-1 break-words">{title}</span>
+          <span className="min-w-0 flex-1 break-words" title={hint}>{title}</span>
           {tag && <span className="text-caption font-normal text-ink-subtle">{tag}</span>}
         </div>
       )}
@@ -90,6 +91,8 @@ function platformRows(platforms: readonly Platform[]): ReactNode {
 export function StationView({ stop, route, details, position, total, lineName, onBack }: StationViewProps) {
   const area = stopAreaOf(route, stop.key)
   const colour = resolveColour(lineColourTag([route])).colour
+
+  const siblings = [route, ...details.otherStops.map((item) => item.route)]
 
   // The other routes of the line at this station, with the stop and the platforms each lists.
   const others = details.otherStops.map(({ route: other, stop: otherStop }) => ({
@@ -118,21 +121,21 @@ export function StationView({ stop, route, details, position, total, lineName, o
         <PanelHeader
           back={{ label: lineName, onClick: onBack }}
           title={displayStopName(stop.name)}
-          subtitle={`Station ${position} of ${total} · ${area ? 'stop area' : 'no stop area'}`}
+          subtitle={`Stop ${position} of ${total} · ${area ? 'stop area' : 'no stop area'}`}
         />
       }
     >
       <PanelBody className="space-y-3 text-[13px]">
         {!area && <p className="rounded-lg bg-surface-sunken px-3 py-2 text-caption text-ink-muted">Not grouped in a stop area. Grouping keeps the stops, platforms and entrances of the station together.</p>}
 
-        <Card title={directionLabel(route)} tag="this route" colour={colour} current>
-          <Row marker="stop" name={displayStopName(stop.name) || 'Stop'} caption="Stop" note={roleNote(stop.role)} />
+        <Card title={routeLabel(route, siblings).text} hint={routeLabel(route, siblings).why} tag="this route" colour={colour} current>
+          <Row marker="stop" name={displayStopName(stop.name) || 'Stop'} caption="Stop" role={stop.role} note={roleNote(stop.role)} />
           {platformRows(details.platforms)}
         </Card>
 
         {others.map(({ route: other, stop: otherStop, platforms }) => (
-          <Card key={other.id} title={directionLabel(other)} tag="other route" colour={colour}>
-            <Row marker="stop" name={displayStopName(otherStop.name) || 'Stop'} caption="Stop" note={roleNote(otherStop.role)} />
+          <Card key={other.id} title={routeLabel(other, siblings).text} hint={routeLabel(other, siblings).why} tag="other route" colour={colour}>
+            <Row marker="stop" name={displayStopName(otherStop.name) || 'Stop'} caption="Stop" role={otherStop.role} note={roleNote(otherStop.role)} />
             {platforms.length > 0 && platformRows(platforms)}
           </Card>
         ))}
@@ -150,7 +153,7 @@ export function StationView({ stop, route, details, position, total, lineName, o
 
         {unlinked.length > 0 && (
           <>
-            <Heading>Not linked to any route</Heading>
+            <Heading>Not used by this line</Heading>
             <Card dashed>
               {unlinked.map((member) => (
                 <Row key={member.key} marker={markerOf(member)} role={member.role} name={member.name || member.kind || 'Stop'} caption={member.kind} note={roleNote(member.role)} dashed />

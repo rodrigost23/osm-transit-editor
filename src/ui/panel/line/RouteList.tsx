@@ -1,20 +1,20 @@
 import { ChevronRight } from 'lucide-react'
 import type { RouteSource } from '@/core/data/route'
-import { directionLabel } from '@/ui/format'
+import { routeLabel } from '@/ui/format'
 import { groupVariants } from './variants'
 
 /** The two-line content of a route: its direction, then its id and station count in the code font. */
-export function RouteLines({ variant }: { variant: RouteSource }) {
+export function RouteLines({ variant, siblings }: { variant: RouteSource; siblings: RouteSource[] }) {
   const named = (variant.stops ?? []).filter((stop) => stop.name).length
-  const label = directionLabel(variant)
+  const { text: label, why } = routeLabel(variant, siblings)
   return (
     <span className="block min-w-0">
-      <span className="line-clamp-2 block text-[13px] leading-5 font-semibold text-ink" title={label}>
+      <span className="line-clamp-2 block text-[13px] leading-5 font-semibold text-ink" title={`${label}\n${why}`}>
         {label}
       </span>
       <span className="ui-code block truncate text-[11px] leading-4 text-ink-subtle">
         route {variant.id}
-        {named > 0 ? ` · ${named} stations` : ''}
+        {named > 0 ? ` · ${named} stops` : ''}
       </span>
     </span>
   )
@@ -44,7 +44,7 @@ export function RouteList({ variants, onOpen }: RouteListProps) {
                   className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-surface-hover focus-visible:shadow-focus focus-visible:outline-none"
                 >
                   <span className="min-w-0 flex-1">
-                    <RouteLines variant={variant} />
+                    <RouteLines variant={variant} siblings={variants} />
                   </span>
                   <ChevronRight className="size-4 flex-none text-ink-subtle" aria-hidden />
                 </button>

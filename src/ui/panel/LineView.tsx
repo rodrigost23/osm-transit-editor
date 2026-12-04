@@ -11,7 +11,7 @@ import { checkTags, type TagEntry } from '@/core/osm/tags'
 import { checkStructure, type IssueAt } from '@/core/osm/structure'
 import { loadToken } from '@/core/auth/storage'
 import { browserStorage } from '@/ui/auth/browser-storage'
-import { directionLabel, displayLineName } from '@/ui/format'
+import { displayLineName, routeLabel } from '@/ui/format'
 import { LineBadge } from '@/ui/components/LineBadge'
 import { NetworkLogo } from '@/ui/components/NetworkLogo'
 import { Button } from '@/ui/components/ui/button'
@@ -165,17 +165,18 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
   }
   const issueCount = structure.errors.length + structure.warnings.length + tagProblems.errors.length + tagProblems.warnings.length
   const reverse = reverseVariant(variants, current)
+  const label = routeLabel(current, variants)
 
   return (
     <PanelShell
-      label={directionLabel(current)}
+      label={label.text}
       fill
       header={
         <PanelHeader
           back={{ label: displayLineName(header), onClick: onCloseRoute }}
           backTrailing={<ReloadButton loading={reloading} onClick={onReload} />}
           leading={<LineBadge colour={colour} reference={header.tags.ref || '?'} className="mt-0.5 min-w-7 text-[13px]" />}
-          title={directionLabel(current)}
+          title={<span title={label.why}>{label.text}</span>}
           subtitle={
             <span className="ui-code">
               route {current.id} · {modeLabel(current)}
@@ -184,7 +185,7 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
           trailing={
             <>
               {reverse && (
-                <Button size="icon" variant="neutral" aria-label="Reverse direction" title="Reverse direction" onClick={() => onOpenRoute(reverse)}>
+                <Button size="icon" variant="neutral" aria-label="Open the opposite route" title="Open the opposite route" onClick={() => onOpenRoute(reverse)}>
                   <ArrowLeftRight className="size-4" aria-hidden />
                 </Button>
               )}
@@ -202,7 +203,7 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
         <Tabs value={section} onValueChange={(value) => setSection(value as Section)}>
           <TabsList aria-label="Route sections">
             <TabsTrigger value="stations">
-              Stations <Badge>{stops.length}</Badge>
+              Stops <Badge>{stops.length}</Badge>
             </TabsTrigger>
             <TabsTrigger value="tags">Tags</TabsTrigger>
             <TabsTrigger value="issues">
