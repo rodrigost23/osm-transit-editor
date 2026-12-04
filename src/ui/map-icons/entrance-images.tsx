@@ -31,15 +31,21 @@ function roundedRect(context: CanvasRenderingContext2D, x: number, y: number, si
   context.roundRect(x, y, size, size, radius)
 }
 
-/** A light rounded tile with a dark outline holding one glyph. */
+/** Room around a tile for its shadow and for the badge that sticks out at the corner. */
+const PAD = 3
+const BADGE_OUT = 6
+
+/** A white rounded tile with a soft shadow and no outline, holding one glyph. Same look as `MapIcon`. */
 function drawTile(context: CanvasRenderingContext2D, size: number, image: HTMLImageElement, glyphSize: number) {
-  roundedRect(context, 1, 1, size - 2, size / 4)
+  context.save()
+  context.shadowColor = 'rgba(27, 36, 48, 0.32)'
+  context.shadowBlur = 3
+  context.shadowOffsetY = 1
+  roundedRect(context, PAD, PAD, size, size / 4)
   context.fillStyle = '#ffffff'
   context.fill()
-  context.lineWidth = 2
-  context.strokeStyle = INK
-  context.stroke()
-  context.drawImage(image, (size - glyphSize) / 2, (size - glyphSize) / 2, glyphSize, glyphSize)
+  context.restore()
+  context.drawImage(image, PAD + (size - glyphSize) / 2, PAD + (size - glyphSize) / 2, glyphSize, glyphSize)
 }
 
 function canvasOf(size: number): { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D } | null {
@@ -64,11 +70,15 @@ export function logoIconName(use: string, file: string): string {
 
 /** The round direction badge in the corner of a large tile. */
 function drawBadge(context: CanvasRenderingContext2D, tile: number, badge: number, image: HTMLImageElement) {
-  const centre = tile - 2
+  const centre = PAD + tile - 2
+  context.save()
+  context.shadowColor = 'rgba(27, 36, 48, 0.32)'
+  context.shadowBlur = 2
   context.beginPath()
   context.arc(centre, centre, badge / 2, 0, 2 * Math.PI)
   context.fillStyle = ACCENT
   context.fill()
+  context.restore()
   context.lineWidth = 1.5
   context.strokeStyle = '#ffffff'
   context.stroke()
@@ -91,14 +101,14 @@ export async function ensureEntranceIcons(map: maplibregl.Map, logoFile?: string
     const Use = use === 'exit' ? LogOut : LogIn
     const name = `entrance-${use}`
     if (!map.hasImage(name)) {
-      const target = canvasOf(small)
+      const target = canvasOf(small + PAD * 2)
       if (!target) continue
       drawTile(target.context, small, await glyph(Use, 14, INK, 2.4), 14)
-      add(map, name, small, target.context)
+      add(map, name, small + PAD * 2, target.context)
     }
     const badgeImage = await glyph(Use, 10, '#ffffff', 3)
     if (symbol && logoFile && !map.hasImage(logoIconName(use, logoFile))) {
-      const full = large + badge / 2
+      const full = large + PAD * 2 + BADGE_OUT
       const target = canvasOf(full)
       if (target) {
         try {
@@ -114,7 +124,7 @@ export async function ensureEntranceIcons(map: maplibregl.Map, logoFile?: string
       const largeName = `entrance-${use}-${mode}`
       if (map.hasImage(largeName)) continue
       // The badge sticks out past the tile, so the image has room for it on the right and at the bottom.
-      const full = large + badge / 2
+      const full = large + PAD * 2 + BADGE_OUT
       const target = canvasOf(full)
       if (!target) continue
       const { context } = target

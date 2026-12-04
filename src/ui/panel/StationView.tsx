@@ -14,8 +14,8 @@ import { OsmId } from './OsmId'
 import { RawTags } from './RawTags'
 import { tagsOfKey, tagsOfStopArea } from './raw-tags'
 import { parseRefKey } from '@/core/osm/model'
-import { MapItemIcon } from './MapItemIcon'
-import { itemKindOf } from './item-kind'
+import { MapIcon } from '@/ui/map-icons/MapIcon'
+import { itemKindOf } from '@/ui/map-icons/item-kind'
 
 export interface StationViewProps {
   stop: Stop
@@ -115,7 +115,7 @@ function EntranceRows({ entrances, route }: { entrances: readonly EntranceInfo[]
   return entrances.map((entrance) => (
     <Row
       key={entrance.key}
-      icon={<MapItemIcon kind="entrance" use={entrance.use} />}
+      icon={<MapIcon kind="entrance" use={entrance.use} />}
       osmKey={entrance.key}
       route={route}
       role={entrance.role}
@@ -143,7 +143,7 @@ function EntranceGroupCard({ group, route }: { group: EntranceGroup; route: Rout
   return (
     <div className="overflow-hidden rounded-lg border border-border">
       <div className="flex items-center gap-2.5 bg-surface-sunken px-2.5 py-2 font-semibold">
-        <MapItemIcon kind="entrance" />
+        <MapIcon kind="entrance" />
         <span className="min-w-0 flex-1 break-words">{group.name || 'Unnamed'}</span>
         <span className="text-caption font-normal text-ink-subtle">{plural(group.entrances.length, 'entrance')}</span>
       </div>
@@ -180,14 +180,14 @@ export function StationView({ stop, route, details, position, total, lineName, o
 
   const platformRows = (platforms: readonly Platform[], owner: RouteSource, state: 'route' | 'other'): ReactNode => {
     if (platforms.length === 0) {
-      return <Row icon={<MapItemIcon kind="platform" state="missing" />} name={hasUnloadedPlatforms(owner) ? 'Platform not loaded yet' : 'No platform in OSM'} dashed />
+      return <Row icon={<MapIcon kind="platform" state="missing" />} name={hasUnloadedPlatforms(owner) ? 'Platform not loaded yet' : 'No platform in OSM'} dashed />
     }
     return platforms.map((platform) => {
       const sharedWith = state === 'route' ? details.otherStops.filter((item) => item.route.platforms?.some((other) => other.key === platform.key)).length : 0
       return (
         <Row
           key={platform.key}
-          icon={<MapItemIcon kind="platform" state={state} colour={colour} />}
+          icon={<MapIcon kind="platform" state={state} colour={colour} />}
           osmKey={platform.key}
           route={owner}
           name={platform.name || 'Platform'}
@@ -258,13 +258,13 @@ export function StationView({ stop, route, details, position, total, lineName, o
         {area && <RawTags tags={tagsOfStopArea(route, area.id)} />}
 
         <Card title={routeLabel(route, siblings).text} hint={routeLabel(route, siblings).why} tag="this route" colour={colour} current>
-          <Row icon={<MapItemIcon kind="stop" colour={colour} />} osmKey={stop.key} route={route} name={displayStopName(stop.name) || 'Stop position'} caption="Stop position" role={stop.role} note={roleNote(stop.role)} />
+          <Row icon={<MapIcon kind="stop" colour={colour} />} osmKey={stop.key} route={route} name={displayStopName(stop.name) || 'Stop position'} caption="Stop position" role={stop.role} note={roleNote(stop.role)} />
           {platformRows(details.platforms, route, 'route')}
         </Card>
 
         {others.map(({ route: other, stop: otherStop, platforms }) => (
           <Card key={other.id} title={routeLabel(other, siblings).text} hint={routeLabel(other, siblings).why} tag="other route" colour={colour}>
-            <Row icon={<MapItemIcon kind="stop" state="other" colour={colour} />} osmKey={otherStop.key} route={other} name={displayStopName(otherStop.name) || 'Stop position'} caption="Stop position" role={otherStop.role} note={roleNote(otherStop.role)} />
+            <Row icon={<MapIcon kind="stop" state="other" colour={colour} />} osmKey={otherStop.key} route={other} name={displayStopName(otherStop.name) || 'Stop position'} caption="Stop position" role={otherStop.role} note={roleNote(otherStop.role)} />
             {platforms.length > 0 && platformRows(platforms, other, 'other')}
           </Card>
         ))}
@@ -289,7 +289,7 @@ export function StationView({ stop, route, details, position, total, lineName, o
             <Heading>Not used by this line</Heading>
             <Card dashed>
               {unlinked.map((member) => (
-                <Row key={member.key} icon={<MapItemIcon kind={itemKindOf(member.kind)} state="unused" />} osmKey={member.key} route={route} role={member.role} name={member.name || member.kind || 'Stop'} caption={member.kind} note={roleNote(member.role)} dashed />
+                <Row key={member.key} icon={<MapIcon kind={itemKindOf(member.kind)} state="unused" />} osmKey={member.key} route={route} role={member.role} name={member.name || member.kind || 'Stop'} caption={member.kind} note={roleNote(member.role)} dashed />
               ))}
             </Card>
           </>

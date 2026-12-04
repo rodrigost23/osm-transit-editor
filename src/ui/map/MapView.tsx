@@ -21,7 +21,7 @@ import type { DraftView } from '@/ui/edits/useDrafts'
 import { ensurePillImages } from './station-pill'
 import { ensureDotImage } from './dot-image'
 import { ensureArrowImage } from './arrow-image'
-import { ensureEntranceIcons, logoIconName } from './entrance-icons'
+import { ensureEntranceIcons, logoIconName } from '@/ui/map-icons/entrance-images'
 import { arrowRoutes, arrowsToGeoJSON, unselectedArrowRoutes } from '@/core/data/arrows'
 import { casingColour, needsCasing } from '@/ui/colour'
 import {
