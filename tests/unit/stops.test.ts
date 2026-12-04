@@ -6,6 +6,8 @@ import {
   platformsOfStop,
   platformAreasToGeoJSON,
   platformsToGeoJSON,
+  stationEntrancesToGeoJSON,
+  stationExtent,
   stationDetails,
   sharedStationsToGeoJSON,
   stationClusters,
@@ -110,7 +112,7 @@ describe('platformsToGeoJSON and platformsOfStop', () => {
     platforms,
   })
 
-  it('draws each platform outline once, in the colour of the lowest route id, and skips platform nodes', () => {
+  it('draws each platform outline once for each line that lists it, in that line colour, and skips platform nodes', () => {
     const collection = platformsToGeoJSON([
       route(9, '#00aa00', [platform]),
       route(3, '#ff0000', [platform, { key: 'n1', name: '', ref: '', lat: 0, lon: 0 }]),
@@ -118,8 +120,18 @@ describe('platformsToGeoJSON and platformsOfStop', () => {
     ])
     expect(collection).toEqual({
       type: 'FeatureCollection',
-      features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: outline }, properties: { colour: '#ff0000' } }],
+      features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: outline }, properties: { colour: '#ff0000', lines: ['||'] } }],
     })
+  })
+
+  it('draws a platform shared by two lines once for each, so the selected line shows its own colour', () => {
+    const blue = { ...route(1, '#0000ff', [platform]), tags: { colour: '#0000ff', ref: 'A' } }
+    const yellow = { ...route(2, '#ffcc00', [platform]), tags: { colour: '#ffcc00', ref: 'B' } }
+    const features = platformsToGeoJSON([blue, yellow]).features
+    expect(features.map((feature) => feature.properties)).toEqual([
+      { colour: '#0000ff', lines: ['A||'] },
+      { colour: '#ffcc00', lines: ['B||'] },
+    ])
   })
 
   it('draws a closed platform outline as an area, and leaves it out of the lines', () => {
@@ -128,7 +140,7 @@ describe('platformsToGeoJSON and platformsOfStop', () => {
     const routes = [route(2, '#00aa00', [area, platform])]
     expect(platformAreasToGeoJSON(routes)).toEqual({
       type: 'FeatureCollection',
-      features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: { colour: '#00aa00' } }],
+      features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: { colour: '#00aa00', lines: ['||'] } }],
     })
     expect(platformsToGeoJSON(routes).features.map((feature) => feature.geometry.coordinates)).toEqual([outline])
   })
@@ -359,5 +371,37 @@ describe('capsule direction', () => {
     const [feature] = sharedStationsToGeoJSON([horizontal(1, 'A', [hub]), horizontal(2, 'B', [{ ...hub, key: 'n2' }]), passing]).features
     // The line across a horizontal track points up and down on the screen.
     expect(Math.abs(feature.properties.angle)).toBeCloseTo(90, 5)
+  })
+})
+
+describe('station entrances and extent', () => {
+  const stop = { key: 'n1', name: 'Carioca', lat: -22.9, lon: -43.2 }
+  const route: RouteSource = {
+    id: 1,
+    tags: {},
+    lines: [],
+    stops: [stop],
+    stopAreas: [
+      {
+        id: 9,
+        name: 'Carioca',
+        members: [
+          { key: 'n1', role: 'stop', kind: 'Stop position', lat: -22.9, lon: -43.2 },
+          { key: 'n2', role: 'entry_only', kind: 'Entrance', name: 'Rua A', lat: -22.901, lon: -43.201 },
+          { key: 'n3', role: '', kind: 'Entrance', lat: -22.899, lon: -43.199 },
+          { key: 'n4', role: '', kind: 'Entrance' },
+        ],
+      },
+    ],
+  }
+
+  it('turns the located entrances of the station area into icon points by use', () => {
+    const features = stationEntrancesToGeoJSON(route, stop).features
+    expect(features.map((feature) => feature.properties.icon)).toEqual(['entrance-entry', 'entrance-both'])
+  })
+
+  it('fits the stop and every located member of the area', () => {
+    const details = { otherStops: [], platforms: [], otherPlatforms: [] }
+    expect(stationExtent(route, stop, details)).toEqual([[-43.201, -22.901], [-43.199, -22.899]])
   })
 })

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { lineColourTag, stopAreaOf, type Platform, type RouteSource, type Stop, type StationDetails, type StopAreaMember } from '@/core/data/geojson'
+import { CircleDot, DoorOpen, LogIn, LogOut } from 'lucide-react'
+import { entranceUse, lineColourTag, stopAreaOf, type Platform, type RouteSource, type Stop, type StationDetails, type StopAreaMember } from '@/core/data/geojson'
 import { resolveColour } from '@/core/data/colour'
 import { directionLabel, displayStopName } from '@/ui/format'
 import { cn } from '@/lib/utils'
@@ -20,7 +21,7 @@ export interface StationViewProps {
   onBack: () => void
 }
 
-type Marker = 'stop' | 'platform' | 'entrance'
+type Marker = 'stop' | 'platform' | 'entrance' | 'other'
 
 /** A member role in plain words. Only entry and exit restrictions are worth a note. */
 function roleNote(role: string | undefined): string {
@@ -30,22 +31,25 @@ function roleNote(role: string | undefined): string {
 }
 
 /** The map marker of a member kind: a ring for a stop, a bar for a platform, a square for an entrance. A dashed outline means not linked or missing. */
-function MarkerIcon({ marker, dashed }: { marker: Marker; dashed?: boolean }) {
+function MarkerIcon({ marker, dashed, role }: { marker: Marker; dashed?: boolean; role?: string }) {
   if (marker === 'stop') {
     return <span aria-hidden className={cn('size-3 rounded-full border-[3px] bg-surface', dashed ? 'border-dashed border-border-control' : 'border-ink')} />
   }
   if (marker === 'platform') {
     return <span aria-hidden className={cn('h-[9px] w-3.5 rounded-sm', dashed ? 'border-2 border-dashed border-border-control' : 'bg-accent')} />
   }
-  return <span aria-hidden className="size-3 bg-ink" />
+  if (marker === 'other') return <CircleDot aria-hidden className="size-4 text-ink-subtle" />
+  const use = entranceUse(role)
+  const Icon = use === 'entry' ? LogIn : use === 'exit' ? LogOut : DoorOpen
+  return <Icon aria-hidden className={cn('size-4', dashed ? 'text-ink-subtle' : 'text-ink')} />
 }
 
 /** One row of a card: marker, name, a small caption and an optional note on the right. */
-function Row({ marker, name, caption, note, dashed }: { marker: Marker; name: string; caption?: string; note?: string; dashed?: boolean }) {
+function Row({ marker, name, caption, note, dashed, role }: { marker: Marker; name: string; caption?: string; note?: string; dashed?: boolean; role?: string }) {
   return (
     <li className={cn('flex items-center gap-2.5 border-t border-border-subtle px-2.5 py-2 first:border-t-0 hover:bg-surface-hover', dashed && 'text-ink-subtle')}>
       <span className="flex w-4 shrink-0 justify-center">
-        <MarkerIcon marker={marker} dashed={dashed} />
+        <MarkerIcon marker={marker} dashed={dashed} role={role} />
       </span>
       <span className="min-w-0 flex-1 break-words">
         {name}
@@ -104,7 +108,7 @@ export function StationView({ stop, route, details, position, total, lineName, o
   const members: StopAreaMember[] = area?.members ?? []
   const entrances = members.filter((member) => member.kind === 'Entrance')
   const unlinked = members.filter((member) => member.kind !== 'Entrance' && !listed.has(member.key))
-  const markerOf = (member: StopAreaMember): Marker => (member.kind === 'Platform' ? 'platform' : member.kind === 'Stop position' ? 'stop' : 'entrance')
+  const markerOf = (member: StopAreaMember): Marker => (member.kind === 'Platform' ? 'platform' : member.kind === 'Stop position' ? 'stop' : member.kind === 'Entrance' ? 'entrance' : 'other')
 
   return (
     <PanelShell
@@ -137,7 +141,7 @@ export function StationView({ stop, route, details, position, total, lineName, o
             <Heading>Entrances</Heading>
             <Card>
               {entrances.map((member) => (
-                <Row key={member.key} marker="entrance" name={member.name || 'Entrance'} note={roleNote(member.role)} />
+                <Row key={member.key} marker="entrance" role={member.role} name={member.name || 'Entrance'} note={roleNote(member.role)} />
               ))}
             </Card>
           </>
@@ -148,7 +152,7 @@ export function StationView({ stop, route, details, position, total, lineName, o
             <Heading>Not linked to any route</Heading>
             <Card dashed>
               {unlinked.map((member) => (
-                <Row key={member.key} marker={markerOf(member)} name={member.name || member.kind || 'Stop'} caption={member.kind} note={roleNote(member.role)} dashed />
+                <Row key={member.key} marker={markerOf(member)} role={member.role} name={member.name || member.kind || 'Stop'} caption={member.kind} note={roleNote(member.role)} dashed />
               ))}
             </Card>
           </>

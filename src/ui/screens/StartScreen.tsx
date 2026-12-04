@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { stationDetails, type RouteSource } from '@/core/data/geojson'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { stationDetails, stationEntrancesToGeoJSON, type RouteSource } from '@/core/data/geojson'
 import { groupLines, lineHeader, lineKey, lineVariants } from '@/core/data/lines'
 import { type MapPosition } from '@/core/map/position'
 import { MapView, type MapTarget } from '@/ui/map/MapView'
@@ -101,10 +101,13 @@ export function StartScreen() {
     }
   }
 
+  const entrances = useMemo(() => (selectedRoute && selectedStop ? stationEntrancesToGeoJSON(selectedRoute, selectedStop) : null), [selectedRoute, selectedStop])
+
   return (
     <>
       <MapView
         target={target}
+        entrances={entrances}
         setKnown={setKnown}
         setSelectedId={selectLine}
         selectedKey={selectedRoute ? lineKey(selectedRoute) : null}

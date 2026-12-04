@@ -141,15 +141,41 @@ export function describeError(error: unknown): string {
   return String(error)
 }
 
+/** What the API says about a node or way member of a station area. */
+interface MemberObject {
+  tags: Record<string, string>
+  lat?: number
+  lon?: number
+  outline?: [number, number][]
+}
+
+/** The first tag of a member worth showing when nothing names what it is, as key=value. */
+function leadTag(tags: Record<string, string>): string | undefined {
+  for (const key of ['public_transport', 'railway', 'highway', 'amenity', 'building', 'barrier', 'entrance']) {
+    if (tags[key]) return `${key}=${tags[key]}`
+  }
+  return undefined
+}
+
 /**
- * What a station area member is, from its tags, in words the editor shows. Other for anything else.
+ * What a station area member is, from its tags, in words the editor shows. Anything without a known meaning shows
+ * its main tag, so the member is never just "Other".
  */
 function memberKind(tags: Record<string, string> | undefined): string {
-  if (!tags) return 'Other'
+  if (!tags) return 'Unknown (not loaded)'
   if (tags.public_transport === 'stop_position' || tags.highway === 'bus_stop') return 'Stop position'
   if (tags.public_transport === 'platform' || tags.railway === 'platform' || tags.highway === 'platform') return 'Platform'
   if (tags.railway === 'subway_entrance' || tags.railway === 'train_station_entrance' || tags.entrance) return 'Entrance'
-  return 'Other'
+  if (tags.highway === 'elevator') return 'Elevator'
+  if (tags.highway === 'steps') return 'Stairs'
+  if (tags.highway === 'footway' || tags.highway === 'corridor' || tags.highway === 'pedestrian' || tags.highway === 'path') return 'Footway'
+  if (tags.barrier) return 'Barrier'
+  if (tags.railway === 'platform_edge') return 'Platform edge'
+  if (tags.railway === 'station' || tags.public_transport === 'station') return 'Station'
+  if (tags.amenity === 'ticket_validator' || tags.amenity === 'vending_machine' || tags.vending === 'public_transport_tickets') return 'Ticket machine'
+  if (tags.building) return 'Building'
+  const lead = leadTag(tags)
+  return lead ? `Unclassified (${lead})` : 'Unclassified (no tags)'
 }
 
 /** Rail relation ids (subway, light rail, tram, train and monorail) in a map response. */
@@ -327,8 +353,11 @@ export interface LoadOptions {
 
 /** A saved route from before stations, way ids or the nodes of its member ways were kept. It is refreshed once, so they appear. */
 function outdatedRoute(value: unknown): boolean {
-  const route = value as { members?: { type: string; nodes?: number[] }[] }
+  const route = value as { members?: { type: string; nodes?: number[] }[]; stopAreas?: { members: { lat?: number }[] }[] }
   if (!('stops' in route) || !('ways' in route) || !('platforms' in route) || !Array.isArray(route.members)) return true
+  // Station areas saved before their members had a position are asked again.
+  const areaMembers = (route.stopAreas ?? []).flatMap((area) => area.members)
+  if (areaMembers.length > 0 && areaMembers.every((member) => member.lat === undefined)) return true
   return route.members.some((member) => member.type === 'way' && !Array.isArray(member.nodes))
 }
 
@@ -709,35 +738,60 @@ export class RouteLoader {
         break
       }
     }
-    const tags = await this.memberTags([...new Set([...areas.values()].flatMap((area) => area.members.map((member) => member.key)))], signal)
+    const objects = await this.memberObjects([...new Set([...areas.values()].flatMap((area) => area.members.map((member) => member.key)))], signal)
     return [...areas.values()].map((area) => ({
       ...area,
       members: area.members.map((member) => {
-        const memberTags = tags.get(member.key)
-        return { ...member, name: memberTags?.name ?? '', kind: memberKind(memberTags) }
+        const object = objects.get(member.key)
+        return { ...member, name: object?.tags.name ?? '', kind: memberKind(object?.tags), ...(object?.lat !== undefined && { lat: object.lat, lon: object.lon }), ...(object?.outline && { outline: object.outline }) }
       }),
     }))
   }
 
-  /** The tags of the nodes and ways with these keys, asked in batches of 100 for each kind of object. */
-  private async memberTags(keys: string[], signal: AbortSignal): Promise<Map<string, Record<string, string>>> {
-    const tags = new Map<string, Record<string, string>>()
+  /**
+   * The tags and position of the nodes and ways with these keys, asked in batches of 100 for each kind of object.
+   * A way has its outline and the middle of it as its position, from the coordinates of its nodes.
+   */
+  private async memberObjects(keys: string[], signal: AbortSignal): Promise<Map<string, MemberObject>> {
+    const objects = new Map<string, MemberObject>()
     const batch = 100
-    for (const type of ['node', 'way'] as const) {
-      const prefix = type === 'node' ? 'n' : 'w'
-      const ids = keys.filter((key) => key.startsWith(prefix)).map((key) => key.slice(1))
+    const wayNodes = new Map<string, number[]>()
+    const coordinates = new Map<number, [number, number]>()
+    const ask = async (type: 'node' | 'way', ids: (string | number)[]) => {
       for (let start = 0; start < ids.length; start += batch) {
-        try {
-          const text = await this.request(`${this.apiUrl}/api/0.6/${type}s.json?${type}s=${ids.slice(start, start + batch).join(',')}`, signal)
-          const data = parseOsmJson(text)
-          for (const [id, element] of type === 'node' ? data.nodes : data.ways) tags.set(`${prefix}${id}`, element.tags ?? {})
-        } catch (error) {
-          if (signal.aborted) throw error
-          return tags
+        const text = await this.request(`${this.apiUrl}/api/0.6/${type}s.json?${type}s=${ids.slice(start, start + batch).join(',')}`, signal)
+        const data = parseOsmJson(text)
+        if (type === 'node') {
+          for (const [id, node] of data.nodes) {
+            coordinates.set(id, [node.lon, node.lat])
+            const key = `n${id}`
+            if (keys.includes(key)) objects.set(key, { tags: node.tags ?? {}, lat: node.lat, lon: node.lon })
+          }
+        } else {
+          for (const [id, way] of data.ways) {
+            objects.set(`w${id}`, { tags: way.tags })
+            wayNodes.set(`w${id}`, way.nodes)
+          }
         }
       }
     }
-    return tags
+    try {
+      await ask('node', keys.filter((key) => key.startsWith('n')).map((key) => key.slice(1)))
+      await ask('way', keys.filter((key) => key.startsWith('w')).map((key) => key.slice(1)))
+      const missing = [...new Set([...wayNodes.values()].flat())].filter((id) => !coordinates.has(id))
+      await ask('node', missing)
+    } catch (error) {
+      if (signal.aborted) throw error
+    }
+    for (const [key, nodes] of wayNodes) {
+      const outline = nodes.map((id) => coordinates.get(id)).filter((point): point is [number, number] => point !== undefined)
+      const object = objects.get(key)
+      if (!object || outline.length === 0) continue
+      object.outline = outline
+      object.lon = outline.reduce((sum, point) => sum + point[0], 0) / outline.length
+      object.lat = outline.reduce((sum, point) => sum + point[1], 0) / outline.length
+    }
+    return objects
   }
 
   /**

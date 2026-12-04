@@ -33,6 +33,7 @@ import type { DraftView } from '@/ui/edits/useDrafts'
 import { ensurePillImages } from './station-pill'
 import { ensureDotImage } from './dot-image'
 import { ensureArrowImage } from './arrow-image'
+import { ensureEntranceIcons } from './entrance-icons'
 import { arrowRoutes, arrowsToGeoJSON, unselectedArrowRoutes } from '@/core/data/arrows'
 import { casingColour, needsCasing } from '@/ui/colour'
 import {
@@ -71,7 +72,13 @@ export interface MapTarget {
   id: number
   /** A view saved earlier, restored exactly, without the panel's padding. */
   restore?: boolean
+  /** An area to fit, as [[west, south], [east, north]]. The map moves to show all of it, at most as close as BOUNDS_MAX_ZOOM. */
+  bounds?: [[number, number], [number, number]]
 }
+
+const BOUNDS_MAX_ZOOM = 18
+const ENTRANCE_SOURCE_ID = 'station-entrances'
+const ENTRANCE_LAYER_ID = 'station-entrances-icon'
 
 const SOURCE_ID = 'transit-routes'
 const CASING_LAYER_ID = 'routes-casing'
@@ -181,6 +188,8 @@ const emptyPoints: PointCollection = { type: 'FeatureCollection', features: [] }
 
 interface MapViewProps {
   target?: MapTarget
+  /** The entrances of the selected station, drawn as icons on the map. Null when no station is selected. */
+  entrances?: PointCollection | null
   setKnown: Dispatch<SetStateAction<RouteSource[]>>
   setSelectedId: Dispatch<SetStateAction<number | null>>
   /** The line key of the selected line, or null. The other lines and stations are faded. */
@@ -217,6 +226,7 @@ interface MapViewProps {
 
 export function MapView({
   target,
+  entrances,
   setKnown,
   setSelectedId,
   selectedKey,
@@ -850,9 +860,42 @@ export function MapView({
     }
   }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef, cacheRef, refreshItemRef, reloadLineRef, draftRef, viewRef, setModesOnMap, setLoading])
 
+  // The entrances of the selected station are drawn as icons, from the zoom where stops are drawn.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    let cancelled = false
+    const apply = async () => {
+      await ensureEntranceIcons(map).catch(() => undefined)
+      if (cancelled || !map.getStyle()) return
+      if (!map.getSource(ENTRANCE_SOURCE_ID)) {
+        map.addSource(ENTRANCE_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+        map.addLayer({
+          id: ENTRANCE_LAYER_ID,
+          type: 'symbol',
+          source: ENTRANCE_SOURCE_ID,
+          minzoom: STOP_MIN_ZOOM,
+          layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+        })
+      }
+      map.getSource<maplibregl.GeoJSONSource>(ENTRANCE_SOURCE_ID)?.setData(entrances ?? { type: 'FeatureCollection', features: [] })
+    }
+    const run = () => void apply()
+    if (map.isStyleLoaded()) run()
+    else map.once('idle', run)
+    return () => {
+      cancelled = true
+      map.off('idle', run)
+    }
+  }, [entrances])
+
   // A place or line chosen in the search moves the map there. The map then loads the lines of the new view.
   useEffect(() => {
-    if (target)
+    if (target?.bounds) {
+      const { top, bottom, left, right } = cameraPadding(window.innerWidth)
+      const margin = 48
+      mapRef.current?.fitBounds(target.bounds, { padding: { top: top + margin, bottom: bottom + margin, left: left + margin, right: right + margin }, maxZoom: BOUNDS_MAX_ZOOM })
+    } else if (target)
       mapRef.current?.flyTo({
         center: [target.lon, target.lat],
         zoom: target.zoom,

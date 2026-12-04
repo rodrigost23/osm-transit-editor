@@ -73,6 +73,11 @@ export interface StopAreaMember {
   name?: string
   /** What the member is, from its tags, such as Platform or Stop position. Missing in data saved by older versions. */
   kind?: string
+  /** Where the member is: the node, or the middle of the way. Missing in data saved by older versions. */
+  lat?: number
+  lon?: number
+  /** The outline of a way member as [lon, lat] pairs. Missing for a node. */
+  outline?: [number, number][]
 }
 
 /** A public_transport=stop_area relation: the stops and platforms that make one station. */
@@ -642,7 +647,7 @@ export function routesToGeoJSON(routes: readonly RouteSource[]): RouteCollection
 export interface LineFeature {
   type: 'Feature'
   geometry: { type: 'LineString'; coordinates: [number, number][] }
-  properties: { colour: string }
+  properties: { colour: string; lines?: string[] }
 }
 
 export interface LineFeatureCollection {
@@ -665,7 +670,7 @@ export function platformsOfStop(route: RouteSource, stop: Stop): Platform[] {
 export interface PolygonFeature {
   type: 'Feature'
   geometry: { type: 'Polygon'; coordinates: [number, number][][] }
-  properties: { colour: string }
+  properties: { colour: string; lines?: string[] }
 }
 
 export interface PolygonFeatureCollection {
@@ -682,18 +687,21 @@ function isClosed(outline: [number, number][]): boolean {
 }
 
 /**
- * The platform outlines of the routes, each once, in the colour of the first route (by id) that lists
- * it. Platform nodes have no outline and are left out.
+ * The platform outlines of the routes, once for each line that lists the platform, in that line's colour, so the
+ * platform shows in the colour of the line that is selected. Platform nodes have no outline and are left out.
  */
-function platformOutlines(routes: readonly RouteSource[]): { outline: [number, number][]; colour: string }[] {
+function platformOutlines(routes: readonly RouteSource[]): { outline: [number, number][]; colour: string; lines: string[] }[] {
+  const colours = new Map<string, string>()
   const seen = new Set<string>()
-  const outlines: { outline: [number, number][]; colour: string }[] = []
+  const outlines: { outline: [number, number][]; colour: string; lines: string[] }[] = []
   for (const route of [...routes].sort((a, b) => a.id - b.id)) {
-    const { colour } = resolveColour(route.tags.colour)
+    const line = lineKey(route)
+    if (!colours.has(line)) colours.set(line, resolveColour(route.master?.tags.colour || route.tags.colour).colour)
     for (const platform of route.platforms ?? []) {
-      if (!platform.outline || seen.has(platform.key)) continue
-      seen.add(platform.key)
-      outlines.push({ outline: platform.outline, colour })
+      const id = `${platform.key}|${line}`
+      if (!platform.outline || seen.has(id)) continue
+      seen.add(id)
+      outlines.push({ outline: platform.outline, colour: colours.get(line) as string, lines: [line] })
     }
   }
   return outlines
@@ -703,7 +711,7 @@ function platformOutlines(routes: readonly RouteSource[]): { outline: [number, n
 export function platformsToGeoJSON(routes: readonly RouteSource[]): LineFeatureCollection {
   const features: LineFeature[] = platformOutlines(routes)
     .filter(({ outline }) => !isClosed(outline))
-    .map(({ outline, colour }) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: outline }, properties: { colour } }))
+    .map(({ outline, colour, lines }) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: outline }, properties: { colour, lines } }))
   return { type: 'FeatureCollection', features }
 }
 
@@ -711,7 +719,7 @@ export function platformsToGeoJSON(routes: readonly RouteSource[]): LineFeatureC
 export function platformAreasToGeoJSON(routes: readonly RouteSource[]): PolygonFeatureCollection {
   const features: PolygonFeature[] = platformOutlines(routes)
     .filter(({ outline }) => isClosed(outline))
-    .map(({ outline, colour }) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [outline] }, properties: { colour } }))
+    .map(({ outline, colour, lines }) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [outline] }, properties: { colour, lines } }))
   return { type: 'FeatureCollection', features }
 }
 
@@ -758,4 +766,41 @@ export function unsharedRoutes(routes: readonly RouteSource[]): RouteSource[] {
       return way === undefined || (counts.get(way) ?? 0) < 2
     }),
   }))
+}
+
+/** How a station entrance may be used, from the member role. */
+export type EntranceUse = 'entry' | 'exit' | 'both'
+
+export function entranceUse(role: string | undefined): EntranceUse {
+  if (role?.endsWith('entry_only')) return 'entry'
+  if (role?.endsWith('exit_only')) return 'exit'
+  return 'both'
+}
+
+/** The entrances of the station area that holds the stop, as points with the icon that shows how they can be used. */
+export function stationEntrancesToGeoJSON(route: RouteSource, stop: Stop): PointCollection {
+  const area = stopAreaOf(route, stop.key)
+  const features: PointFeature[] = (area?.members ?? [])
+    .filter((member) => member.kind === 'Entrance' && member.lat !== undefined && member.lon !== undefined)
+    .map((member) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [member.lon as number, member.lat as number] },
+      properties: { icon: `entrance-${entranceUse(member.role)}`, name: member.name ?? '' },
+    }))
+  return { type: 'FeatureCollection', features }
+}
+
+/** The box around everything the station has on the map: its stops, platforms and the members of its area, as [[west, south], [east, north]]. */
+export function stationExtent(route: RouteSource, stop: Stop, details: StationDetails): [[number, number], [number, number]] {
+  const points: [number, number][] = [[stop.lon, stop.lat]]
+  for (const other of details.otherStops) points.push([other.stop.lon, other.stop.lat])
+  const platforms = [...details.platforms, ...details.otherPlatforms.map((item) => item.platform)]
+  for (const platform of platforms) points.push(...(platform.outline?.length ? platform.outline : [[platform.lon, platform.lat] as [number, number]]))
+  for (const member of stopAreaOf(route, stop.key)?.members ?? []) {
+    if (member.outline?.length) points.push(...member.outline)
+    else if (member.lat !== undefined && member.lon !== undefined) points.push([member.lon, member.lat])
+  }
+  const lons = points.map((point) => point[0])
+  const lats = points.map((point) => point[1])
+  return [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]]
 }

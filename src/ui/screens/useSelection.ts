@@ -1,6 +1,6 @@
 // The selected line and station. Selecting a line also keeps the map view, the link and Back/Forward in step.
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react'
-import type { RouteSource, Stop } from '@/core/data/geojson'
+import { stationDetails, stationExtent, type RouteSource, type Stop } from '@/core/data/geojson'
 import { lineVariants, routeCentre } from '@/core/data/lines'
 import { formatHash, parseSelection, type MapPosition, type Selection } from '@/core/map/position'
 import { viewToReturnTo } from '@/core/map/return-view'
@@ -29,7 +29,9 @@ export function useSelection(
   // A station moves the map to it and opens its panel.
   const chooseStop = (stop: Stop) => {
     setSelectedStop(stop)
-    setTarget({ lat: stop.lat, lon: stop.lon, zoom: 15, id: Date.now() })
+    // The map frames the whole station: its stops, platforms and entrances.
+    const bounds = selectedRoute ? stationExtent(selectedRoute, stop, stationDetails(variants, selectedRoute, stop)) : undefined
+    setTarget({ lat: stop.lat, lon: stop.lon, zoom: 17, id: Date.now(), bounds })
   }
   // Every change of the selected line goes through here. Closing it (← Lines, or a click on the empty map)
   // returns the map to the view saved when the line was opened.
