@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { stationDetails, stationEntrancesToGeoJSON } from '@/core/data/geojson'
-import { type RouteSource } from '@/core/data/route'
+import { stationEntrancesToGeoJSON } from '@/core/data/geojson'
+import { stopAreaOfObject, type RouteSource } from '@/core/data/route'
 import { keyOf, type OsmElement, type RefKey } from '@/core/osm/model'
 import { groupLines, lineHeader, lineKey, lineVariants } from '@/core/data/lines'
 import { type MapPosition } from '@/core/map/position'
@@ -11,10 +11,9 @@ import { UploadDialog } from '@/ui/edits/UploadDialog'
 import { ChangesView } from '@/ui/panel/ChangesView'
 import { useNetworkSymbol } from '@/ui/components/useNetworkSymbol'
 import { useDrafts } from '@/ui/edits/useDrafts'
-import { StationView } from '@/ui/panel/StationView'
 import { ObjectView } from '@/ui/objects/ObjectView'
 import { objectInfo, roleIn } from '@/ui/objects/object-info'
-import { haloOf } from '@/core/map/halo'
+import { haloOfAll } from '@/core/map/halo'
 import { displayLineName } from '@/ui/format'
 import { AccountChip } from '@/ui/auth/AccountChip'
 import { resolvePanelView } from '@/core/map/panel-view'
@@ -87,7 +86,7 @@ export function StartScreen() {
   }, [hasPending])
 
   // The selected line, station and the effects that keep them in step with the map and the link.
-  const { selectedRoute, variants, stationList, stationIndex, selectedStop, setSelectedStop, selectedObjectKey, selectObject, openStop, clearAll, selectLine, chooseLine, chooseStop, routeOpen, setRouteOpen } = useSelection(
+  const { selectedRoute, variants, selectedObjectKey, selectObject, openStop, clearAll, selectLine, chooseLine, routeOpen, setRouteOpen } = useSelection(
     known,
     viewRef,
     refreshItemRef,
@@ -95,7 +94,6 @@ export function StartScreen() {
   )
   const view = resolvePanelView({
     hasLine: !!selectedRoute,
-    hasStation: !!selectedRoute && !!selectedStop && stationIndex >= 0,
     hasObject: selectedObjectKey !== null,
     changesOpen,
     pendingCount: drafts.pending.length,
@@ -110,9 +108,15 @@ export function StartScreen() {
     }
   }
 
-  const entrances = useMemo(() => (selectedRoute && selectedStop ? stationEntrancesToGeoJSON(selectedRoute, selectedStop) : null), [selectedRoute, selectedStop])
+  // The entrances of the stop area the selected object stands for or belongs to.
+  const entrances = useMemo(() => {
+    const found = selectedObjectKey ? stopAreaOfObject(selectedRoute ? [selectedRoute, ...known] : known, selectedObjectKey) : undefined
+    return found ? stationEntrancesToGeoJSON(found.route, found.area) : null
+  }, [known, selectedRoute, selectedObjectKey])
 
-  const halo = useMemo(() => haloOf(known, selectedObjectKey), [known, selectedObjectKey])
+  // The object a list row is hovered on is lit on the map like the selected one.
+  const [hoveredObjectKey, setHoveredObjectKey] = useState<RefKey | null>(null)
+  const halo = useMemo(() => haloOfAll(known, [selectedObjectKey, hoveredObjectKey]), [known, selectedObjectKey, hoveredObjectKey])
 
   const entranceSymbol = useNetworkSymbol(selectedRoute?.tags)
 
@@ -174,20 +178,13 @@ export function StartScreen() {
           variants={variants}
           routeOpen={routeOpen}
           onOpenRoute={(variant) => {
-            setSelectedStop(null)
             selectLine(variant.id)
             setRouteOpen(true)
           }}
-          onCloseRoute={() => {
-            setSelectedStop(null)
-            setRouteOpen(false)
-          }}
+          onCloseRoute={() => setRouteOpen(false)}
           onChooseStop={openStop}
-          onFocusIssue={(at) => (at.stop ? chooseStop(at.stop) : setTarget({ lat: at.lat, lon: at.lon, zoom: 15, id: Date.now() }))}
-          onBack={() => {
-            setSelectedStop(null)
-            selectLine(null)
-          }}
+          onFocusIssue={(at) => (at.stop ? openStop(at.stop) : setTarget({ lat: at.lat, lon: at.lon, zoom: 15, id: Date.now() }))}
+          onBack={() => selectLine(null)}
           reloading={lineReloading}
           onReload={() => {
             setLineReloading(true)
@@ -207,23 +204,16 @@ export function StartScreen() {
             onReview={() => setReviewOpen(true)}
           />
         }
-        station={selectedRoute && selectedStop && stationIndex >= 0 ? (
-        <StationView
-          stop={selectedStop}
-          route={selectedRoute}
-          details={stationDetails(variants, selectedRoute, selectedStop)}
-          position={stationIndex + 1}
-          total={stationList.length}
-          lineName={displayLineName(lineHeader(selectedRoute))}
-          onBack={() => setSelectedStop(null)}
-          onSelectObject={selectObject}
-        />
-        ) : null}
         object={selectedObjectKey ? (
         <ObjectView
           info={objectInfo(selectedObjectKey, known, selectedRoute ?? null)}
           context={selectedRoute && roleIn(selectedRoute, selectedObjectKey) !== undefined ? selectedRoute : null}
-          onSelectObject={selectObject}
+          onSelectObject={(key) => {
+            // The row under the pointer goes away with the page and never reports leaving.
+            setHoveredObjectKey(null)
+            selectObject(key)
+          }}
+          onHoverObject={setHoveredObjectKey}
           backLabel={selectedRoute ? displayLineName(lineHeader(selectedRoute)) : 'Lines'}
           onBack={() => selectObject(null)}
           onOpenRoute={(route, key) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { stopsToGeoJSON } from '@/core/data/geojson'
-import { haloOf } from '@/core/map/halo'
+import { haloOf, haloOfAll } from '@/core/map/halo'
 import type { RouteSource } from '@/core/data/route'
 import { objectInfo } from '@/ui/objects/object-info'
 import { resolvePanelView } from '@/core/map/panel-view'
@@ -27,6 +27,13 @@ const route: RouteSource = {
   ],
 }
 
+describe('haloOfAll', () => {
+  it('joins the selected object and the hovered one, and skips what is missing', () => {
+    expect(haloOfAll([route], ['n1', 'w2', null]).features).toHaveLength(2)
+    expect(haloOfAll([route], [null, null]).features).toEqual([])
+  })
+})
+
 describe('haloOf', () => {
   it('is empty without a selection or when the object is not loaded', () => {
     expect(haloOf([route], null).features).toEqual([])
@@ -48,15 +55,15 @@ describe('haloOf', () => {
   })
 })
 
-describe('an object selected without a station', () => {
-  it('shows the object page with no line and no station', () => {
-    expect(resolvePanelView({ hasLine: false, hasStation: false, hasObject: true, changesOpen: false, pendingCount: 0 })).toBe('object')
+describe('an object selected without a line', () => {
+  it('shows the object page with no line', () => {
+    expect(resolvePanelView({ hasLine: false, hasObject: true, changesOpen: false, pendingCount: 0 })).toBe('object')
   })
 
-  it('round-trips obj= in the link without station=', () => {
-    const hash = formatHash({ zoom: 17, lat: -22.9, lon: -43.18 }, { line: null, station: null, object: 'n1' })
+  it('round-trips obj= in the link', () => {
+    const hash = formatHash({ zoom: 17, lat: -22.9, lon: -43.18 }, { line: null, object: 'n1' })
     expect(hash).toBe('#map=17.00/-22.90000/-43.18000&obj=n1')
-    expect(parseSelection(hash)).toEqual({ line: null, station: null, object: 'n1' })
+    expect(parseSelection(hash)).toEqual({ line: null, object: 'n1' })
   })
 
   it('builds the page of a node without a route context', () => {
@@ -87,5 +94,26 @@ describe('feature identity', () => {
   it('leaves the area out when no loaded stop_area holds the stop', () => {
     const [first] = stopsToGeoJSON([{ ...route, stopAreas: [] }]).features
     expect(first.properties.area).toBeUndefined()
+  })
+})
+
+describe('object page memberships', () => {
+  it('lists the position in each route and the stop areas that hold the object', () => {
+    const info = objectInfo('n1', [route], null)
+    expect(info.usedBy[0]).toMatchObject({ position: 1, total: 1 })
+    expect(info.areas).toEqual([{ key: 'r99', name: 'Carioca station' }])
+    expect(objectInfo('w2', [route], null).areas).toEqual([])
+  })
+})
+
+describe('stop area page gaps', () => {
+  it('marks a missing platform, a platform not loaded yet, and members no route uses', () => {
+    const served: RouteSource = { ...route, platforms: [], members: [{ type: 'node', ref: 1, role: 'stop' }], stopAreas: [{ id: 99, name: 'A', members: [{ key: 'n1', role: 'stop', kind: 'Stop position' }, { key: 'n9', role: '', kind: 'Platform' }] }] } as unknown as RouteSource
+    expect(objectInfo('r99', [{ ...served, stopAreas: [{ id: 99, name: 'A', members: [served.stopAreas![0].members[0]] }] }], null).platformGap).toBe('missing')
+    const unloaded = { ...served, members: [...served.members!, { type: 'node', ref: 9, role: 'platform' }], stopAreas: [{ id: 99, name: 'A', members: [served.stopAreas![0].members[0]] }] } as unknown as RouteSource
+    expect(objectInfo('r99', [unloaded], null).platformGap).toBe('not-loaded')
+    const page = objectInfo('r99', [served], null)
+    expect(page.platformGap).toBeUndefined()
+    expect(page.members?.map((member) => member.used)).toEqual([true, false])
   })
 })

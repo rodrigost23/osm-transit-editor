@@ -5,7 +5,7 @@ import { laneProfiles, type Run } from './parallel'
 import { parseRefKey } from '@/core/osm/model'
 import { metresBetween } from '@/core/osm/geometry'
 import { entranceUse } from './station-entrances'
-import { stopAreaOf, type Platform, type RouteSource, type Stop } from './route'
+import { stopAreaOf, type Platform, type RouteSource, type Stop, type StopArea } from './route'
 
 export interface PointFeature {
   type: 'Feature'
@@ -715,10 +715,9 @@ export function unsharedRoutes(routes: readonly RouteSource[]): RouteSource[] {
   }))
 }
 
-/** The entrances of the station area that holds the stop, as points with the icon that shows how they can be used. */
-export function stationEntrancesToGeoJSON(route: RouteSource, stop: Stop): PointCollection {
-  const area = stopAreaOf(route, stop.key)
-  const features: PointFeature[] = (area?.members ?? [])
+/** The entrances of a stop area, as points with the icon that shows how they can be used. */
+export function stationEntrancesToGeoJSON(route: RouteSource, area: StopArea): PointCollection {
+  const features: PointFeature[] = area.members
     .filter((member) => member.kind === 'Entrance' && member.lat !== undefined && member.lon !== undefined)
     .map((member) => ({
       type: 'Feature',

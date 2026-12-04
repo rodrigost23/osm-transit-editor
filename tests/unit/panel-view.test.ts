@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { backAction, resolvePanelView, type PanelState } from '@/core/map/panel-view'
 
-const none: PanelState = { hasLine: false, hasStation: false, changesOpen: false, pendingCount: 0 }
+const none: PanelState = { hasLine: false, changesOpen: false, pendingCount: 0 }
 
 describe('resolvePanelView', () => {
   it('shows the lines list when nothing is selected', () => {
@@ -12,13 +12,14 @@ describe('resolvePanelView', () => {
     expect(resolvePanelView({ ...none, hasLine: true })).toBe('line')
   })
 
-  it('shows the station when a station of the selected line is selected', () => {
-    expect(resolvePanelView({ ...none, hasLine: true, hasStation: true })).toBe('station')
+  it('shows the object when one is selected, with or without a line', () => {
+    expect(resolvePanelView({ ...none, hasLine: true, hasObject: true })).toBe('object')
+    expect(resolvePanelView({ ...none, hasObject: true })).toBe('object')
   })
 
   it('shows the changes when changes are open and there are pending edits', () => {
     expect(resolvePanelView({ ...none, changesOpen: true, pendingCount: 2 })).toBe('changes')
-    expect(resolvePanelView({ hasLine: true, hasStation: true, changesOpen: true, pendingCount: 1 })).toBe('changes')
+    expect(resolvePanelView({ hasLine: true, hasObject: true, changesOpen: true, pendingCount: 1 })).toBe('changes')
   })
 
   it('falls back to the lines list when changes are open but nothing is pending', () => {
@@ -29,15 +30,15 @@ describe('resolvePanelView', () => {
     expect(resolvePanelView({ ...none, hasLine: true, changesOpen: true })).toBe('line')
   })
 
-  it('falls back to the selected station when changes are open with nothing pending', () => {
-    expect(resolvePanelView({ hasLine: true, hasStation: true, changesOpen: true, pendingCount: 0 })).toBe('station')
+  it('falls back to the selected object when changes are open with nothing pending', () => {
+    expect(resolvePanelView({ hasLine: true, hasObject: true, changesOpen: true, pendingCount: 0 })).toBe('object')
   })
 })
 
 describe('backAction', () => {
   it('returns from each view to the one before it', () => {
     expect(backAction('changes')).toBe('close-changes')
-    expect(backAction('station')).toBe('close-station')
+    expect(backAction('object')).toBe('close-object')
     expect(backAction('line')).toBe('close-line')
   })
 

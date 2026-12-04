@@ -107,6 +107,15 @@ export function stopAreaOf(route: RouteSource, key: string): StopArea | undefine
   return route.stopAreas?.find((area) => area.members.some((member) => member.key === key))
 }
 
+/** The stop area an object stands for or belongs to (a stop_area key r<id>, or a member of one), with the route that loaded it. Routes are tried in order. */
+export function stopAreaOfObject(routes: readonly RouteSource[], key: string): { route: RouteSource; area: StopArea } | undefined {
+  for (const route of routes) {
+    const area = key.startsWith('r') ? route.stopAreas?.find((candidate) => `r${candidate.id}` === key) : stopAreaOf(route, key)
+    if (area) return { route, area }
+  }
+  return undefined
+}
+
 /** A platform node, or a platform way with its outline and centre. Undefined when its geometry is missing. */
 function platformOf(data: OsmData, type: 'node' | 'way', ref: number): Platform | undefined {
   if (type === 'node') {

@@ -26,6 +26,8 @@ export interface ObjectViewProps {
   onOpenRoute: (route: RouteSource, key: RefKey) => void
   /** Opens a member of a stop_area. */
   onSelectObject?: (key: RefKey) => void
+  /** The member row under the pointer, so the map can light it; null when none. */
+  onHoverObject?: (key: RefKey | null) => void
 }
 
 function Heading({ children, note }: { children: ReactNode; note?: string }) {
@@ -46,7 +48,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-export function ObjectView({ info, context, backLabel, onBack, onOpenRoute, onSelectObject }: ObjectViewProps) {
+export function ObjectView({ info, context, backLabel, onBack, onOpenRoute, onSelectObject, onHoverObject }: ObjectViewProps) {
   const routes = info.usedBy.map((usage) => usage.route)
   const place = info.inRoute
   return (
@@ -77,13 +79,16 @@ export function ObjectView({ info, context, backLabel, onBack, onOpenRoute, onSe
                 {info.members.map((member) => (
                   <ObjectRow
                     key={member.key}
-                    icon={<MapIcon kind={member.kind} />}
+                    icon={<MapIcon kind={member.kind} state={member.used ? 'route' : 'unused'} />}
                     name={member.name}
                     caption={member.kindLabel}
                     note={member.role || undefined}
+                    dashed={!member.used}
                     onSelect={onSelectObject ? () => onSelectObject(member.key) : undefined}
+                    onHover={onHoverObject ? (hovering) => onHoverObject(hovering ? member.key : null) : undefined}
                   />
                 ))}
+                {info.platformGap && <ObjectRow icon={<MapIcon kind="platform" state="missing" />} name={info.platformGap === 'missing' ? 'No platform in OSM' : 'Platform not loaded yet'} dashed />}
               </ul>
             )}
           </section>
@@ -92,15 +97,19 @@ export function ObjectView({ info, context, backLabel, onBack, onOpenRoute, onSe
         {!info.members && (<>
         <section className="space-y-2">
           <Heading note="loaded routes only">Used by</Heading>
-          {info.usedBy.length === 0 ? (
+          {info.usedBy.length === 0 && info.areas.length === 0 ? (
             <PanelMessage>No loaded route lists this object.</PanelMessage>
           ) : (
             <ul className="overflow-hidden rounded-lg border border-border">
-              {info.usedBy.map(({ route, role }) => (
+              {info.areas.map((area) => (
+                <ObjectRow key={area.key} icon={<MapIcon kind="area" />} name={area.name} caption="Stop area" onSelect={onSelectObject ? () => onSelectObject(area.key) : undefined} />
+              ))}
+              {info.usedBy.map(({ route, role, position, total }) => (
                 <ObjectRow
                   key={route.id}
                   icon={<span className="ui-code text-caption text-ink-subtle">{role}</span>}
                   name={routeLabel(route, routes).text}
+                  caption={position !== undefined ? `Stop ${position} of ${total}` : undefined}
                   note={context?.id === route.id ? 'this route' : undefined}
                   onSelect={() => onOpenRoute(route, info.key)}
                 />

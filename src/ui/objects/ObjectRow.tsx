@@ -13,10 +13,12 @@ export interface ObjectRowProps {
   children?: ReactNode
   /** Links and tags under the row. Outside the button, so a click on them does not select the object. */
   footer?: ReactNode
+  /** Called with true when the pointer or focus enters the row and false when it leaves, so the map can light the object. */
+  onHover?: (hovering: boolean) => void
 }
 
 /** A row of an object list: marker, name, caption and a note. The row itself is a button that selects the object. */
-export function ObjectRow({ icon, name, caption, note, dashed, onSelect, children, footer }: ObjectRowProps) {
+export function ObjectRow({ icon, name, caption, note, dashed, onSelect, children, footer, onHover }: ObjectRowProps) {
   const body = (
     <>
       <span className="flex w-[22px] shrink-0 justify-center">{icon}</span>
@@ -29,7 +31,13 @@ export function ObjectRow({ icon, name, caption, note, dashed, onSelect, childre
     </>
   )
   return (
-    <li className={cn('border-t border-border-subtle first:border-t-0', dashed && 'text-ink-subtle')}>
+    <li
+      className={cn('border-t border-border-subtle first:border-t-0', dashed && 'text-ink-subtle')}
+      onMouseEnter={onHover && (() => onHover(true))}
+      onMouseLeave={onHover && (() => onHover(false))}
+      onFocus={onHover && (() => onHover(true))}
+      onBlur={onHover && (() => onHover(false))}
+    >
       {onSelect ? (
         <button
           type="button"

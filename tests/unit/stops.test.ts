@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { contrastText, linesToGeoJSON, modeLabel, platformsOfStop, platformAreasToGeoJSON, platformsToGeoJSON, stationEntrancesToGeoJSON, stationExtent, stationDetails, sharedStationsToGeoJSON, stationClusters, stopsToGeoJSON } from '@/core/data/geojson'
-import { type RouteSource } from '@/core/data/route'
+import { stopAreaOfObject, type RouteSource, type StopArea } from '@/core/data/route'
 import { parseOsmJson } from '@/core/osm/osm-json'
 import { relationRoute } from '@/core/data/route'
 
@@ -396,12 +396,24 @@ describe('station entrances and extent', () => {
   }
 
   it('turns the located entrances of the station area into icon points by use', () => {
-    const features = stationEntrancesToGeoJSON(route, stop).features
+    const features = stationEntrancesToGeoJSON(route, route.stopAreas![0]).features
     expect(features.map((feature) => feature.properties.icon)).toEqual(['entrance-entry', 'entrance-both'])
   })
 
   it('fits the stop and every located member of the area', () => {
     const details = { otherStops: [], platforms: [], otherPlatforms: [] }
     expect(stationExtent(route, stop, details)).toEqual([[-43.201, -22.901], [-43.199, -22.899]])
+  })
+})
+
+describe('stopAreaOfObject', () => {
+  const area = { id: 7, name: 'A', members: [{ key: 'n1', role: '', kind: 'Stop position' }] } as unknown as StopArea
+  const routes = [{ id: 1, tags: {}, lines: [], stopAreas: [area] }] as unknown as RouteSource[]
+
+  it('finds the area of a member, or the area itself by its relation key', () => {
+    expect(stopAreaOfObject(routes, 'n1')?.area).toBe(area)
+    expect(stopAreaOfObject(routes, 'r7')?.area).toBe(area)
+    expect(stopAreaOfObject(routes, 'n2')).toBeUndefined()
+    expect(stopAreaOfObject(routes, 'r8')).toBeUndefined()
   })
 })

@@ -3,17 +3,18 @@ import { formatHash, parseHash, parseSelection } from '@/core/map/position'
 import { cameraPadding, NO_PADDING, PANEL_CLEARANCE } from '@/core/map/padding'
 
 describe('selection in the hash', () => {
-  it('reads a line and a station next to the position', () => {
-    const hash = '#map=13.00/-22.90350/-43.18000&line=r1234&station=n5678'
-    expect(parseSelection(hash)).toEqual({ line: 1234, station: 'n5678', object: null })
+  it('reads a line and an object next to the position', () => {
+    const hash = '#map=13.00/-22.90350/-43.18000&line=r1234&obj=n5678'
+    expect(parseSelection(hash)).toEqual({ line: 1234, object: 'n5678' })
     expect(parseHash(hash)).toEqual({ zoom: 13, lat: -22.9035, lon: -43.18 })
   })
 
-  it('reads a way station and ignores malformed ids', () => {
-    expect(parseSelection('#map=3/1/2&station=w99')).toEqual({ line: null, station: 'w99', object: null })
-    expect(parseSelection('#line=12&station=x9')).toEqual({ line: null, station: null, object: null })
-    expect(parseSelection('#line=rabc&station=n')).toEqual({ line: null, station: null, object: null })
-    expect(parseSelection('')).toEqual({ line: null, station: null, object: null })
+  it('reads a relation or way object, ignores malformed ids and opens old station links as objects', () => {
+    expect(parseSelection('#map=3/1/2&obj=r99')).toEqual({ line: null, object: 'r99' })
+    expect(parseSelection('#obj=x1&line=12')).toEqual({ line: null, object: null })
+    expect(parseSelection('#line=rabc&obj=n')).toEqual({ line: null, object: null })
+    expect(parseSelection('#line=r7&station=w9')).toEqual({ line: 7, object: 'w9' })
+    expect(parseSelection('')).toEqual({ line: null, object: null })
   })
 
   it('still reads the position when the selection is missing or malformed', () => {
@@ -24,19 +25,13 @@ describe('selection in the hash', () => {
   it('writes the position with the selection, leaving out what is not selected', () => {
     const view = { zoom: 12.345, lat: -22.90349999, lon: -43.1800012 }
     expect(formatHash(view)).toBe('#map=12.35/-22.90350/-43.18000')
-    expect(formatHash(view, { line: 77, station: null })).toBe('#map=12.35/-22.90350/-43.18000&line=r77')
-    expect(formatHash(view, { line: 77, station: 'n9' })).toBe('#map=12.35/-22.90350/-43.18000&line=r77&station=n9')
-  })
-
-  it('reads and writes the selected object next to the station', () => {
-    expect(parseSelection('#map=3/1/2&line=r7&station=n9&obj=w42')).toEqual({ line: 7, station: 'n9', object: 'w42' })
-    expect(parseSelection('#obj=x1')).toEqual({ line: null, station: null, object: null })
-    expect(formatHash({ zoom: 14, lat: 1, lon: 2 }, { line: 5, station: 'n6', object: 'n61' })).toBe('#map=14.00/1.00000/2.00000&line=r5&station=n6&obj=n61')
+    expect(formatHash(view, { line: 77, object: null })).toBe('#map=12.35/-22.90350/-43.18000&line=r77')
+    expect(formatHash({ zoom: 14, lat: 1, lon: 2 }, { line: 5, object: 'n61' })).toBe('#map=14.00/1.00000/2.00000&line=r5&obj=n61')
   })
 
   it('round trips a selection through the hash', () => {
-    const hash = formatHash({ zoom: 14, lat: 1, lon: 2 }, { line: 5, station: 'w6', object: null })
-    expect(parseSelection(hash)).toEqual({ line: 5, station: 'w6', object: null })
+    const hash = formatHash({ zoom: 14, lat: 1, lon: 2 }, { line: 5, object: 'w6' })
+    expect(parseSelection(hash)).toEqual({ line: 5, object: 'w6' })
   })
 })
 

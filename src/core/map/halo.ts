@@ -38,6 +38,12 @@ function shapeOf(routes: readonly RouteSource[], key: RefKey): HaloFeature | nul
   return null
 }
 
+/** The halo of several objects: the selected one and the one a list row is hovered on. */
+export function haloOfAll(routes: readonly RouteSource[], keys: readonly (RefKey | null)[]): HaloCollection {
+  const features = keys.flatMap((key) => haloOf(routes, key).features)
+  return features.length === 0 ? EMPTY_HALO : { type: 'FeatureCollection', features }
+}
+
 /** The halo of the selected object, or an empty collection when nothing is selected or its place is not loaded. */
 export function haloOf(routes: readonly RouteSource[], key: RefKey | null): HaloCollection {
   const ref = key ? parseRefKey(key) : undefined
