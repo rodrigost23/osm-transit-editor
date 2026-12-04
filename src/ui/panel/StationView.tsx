@@ -216,7 +216,9 @@ export function StationView({ stop, route, details, position, total, lineName, o
   const members: StopAreaMember[] = area?.members ?? []
   const entrances = entranceInfos(members, [stop.lon, stop.lat], (key) => tagsOfKey(route, key))
   const groups = groupEntrances(entrances)
-  const unlinked = members.filter((member) => member.kind !== 'Entrance' && !listed.has(member.key))
+  // The station itself is never a member of a route, so it is not "not used": the panel is already about it.
+  const unlinked = members.filter((member) => member.kind !== 'Entrance' && member.kind !== 'Station' && !listed.has(member.key))
+  const stations = members.filter((member) => member.kind === 'Station')
   const facilities = members.filter((member) => member.kind === 'Stairs' || member.kind === 'Elevator')
   const platformCount = new Set([...details.platforms, ...details.otherPlatforms.map((item) => item.platform), ...others.flatMap((item) => item.platforms)].map((platform) => platform.key)).size
   const sharedStop = details.otherStops.filter((item) => item.stop.key === stop.key).length
@@ -246,6 +248,19 @@ export function StationView({ stop, route, details, position, total, lineName, o
           <InventoryRow found={Boolean(area)} label="Stop area">
             {area ? <OsmId type="relation" id={area.id} /> : 'none (optional for a bus stop)'}
           </InventoryRow>
+          {stations.length > 0 && (
+            <InventoryRow found label="Station">
+              {stations.map((member) => {
+                const ref = parseRefKey(member.key)
+                return (
+                  <span key={member.key} className="mr-2 inline-block">
+                    {member.name ? `${member.name} ` : ''}
+                    {ref && <OsmId type={ref.type} id={ref.id} />}
+                  </span>
+                )
+              })}
+            </InventoryRow>
+          )}
           <InventoryRow found={entrances.length > 0} label="Entrances">
             {entrances.length > 0 ? `${entrances.length} mapped${noRef > 0 ? `, ${noRef} without ref` : ''}` : 'none mapped'}
           </InventoryRow>
