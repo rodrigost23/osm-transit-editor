@@ -564,7 +564,7 @@ export function MapView({
       map.setPaintProperty(LAYER_ID, 'line-width', lineWidth(4))
       // The lit lines are drawn again on top, at full opacity. Nothing is lit: the filter matches no line.
       const lit = litLines(highlight)
-      const litFilter: maplibregl.FilterSpecification = lit.length > 0 ? (['any', ...lit] as maplibregl.FilterSpecification) : ['==', 1, 0]
+      const litFilter: maplibregl.FilterSpecification = lit.length > 0 ? (['any', ...lit] as maplibregl.FilterSpecification) : ['literal', false]
       const litCasingFilter = ['all', ['get', 'hasCasing'], litFilter] as unknown as maplibregl.FilterSpecification
       map.setFilter(LIT_OVERVIEW_CASING_LAYER_ID, litCasingFilter)
       map.setFilter(LIT_OVERVIEW_LAYER_ID, litFilter)
@@ -654,7 +654,7 @@ export function MapView({
         paint: { 'line-color': ['get', 'colour'], 'line-width': 4 },
       })
       // Lit lines on top: the same lines again, filtered to the selected and hovered ones, at full opacity.
-      const noneLit: maplibregl.FilterSpecification = ['==', 1, 0]
+      const noneLit: maplibregl.FilterSpecification = ['literal', false]
       map.addLayer({ id: LIT_OVERVIEW_CASING_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 4, 'line-offset': ['get', 'offset'] } })
       map.addLayer({ id: LIT_OVERVIEW_LAYER_ID, type: 'line', source: OVERVIEW_SOURCE_ID, minzoom: config.lineVisibleZoom, maxzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'colour'], 'line-width': 3, 'line-offset': ['get', 'offset'] } })
       map.addLayer({ id: LIT_CASING_LAYER_ID, type: 'line', source: CASING_SOURCE_ID, minzoom: config.minLineZoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: noneLit, paint: { 'line-color': ['get', 'casing'], 'line-width': 6 } })
