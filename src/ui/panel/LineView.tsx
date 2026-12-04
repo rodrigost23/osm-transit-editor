@@ -154,11 +154,11 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
   const entries: TagEntry[] = Object.entries(current.tags).map(([key, value]) => ({ key, value }))
   const tagIssues = checkTags(entries)
   const structure = checkStructure(current)
-  const issues = {
-    errors: [...structure.errors, ...tagIssues.errors.map((message) => ({ message }))],
-    warnings: [...structure.warnings, ...tagIssues.warnings.map((message) => ({ message }))],
+  const tagProblems = {
+    errors: tagIssues.errors.map((message) => ({ message })),
+    warnings: tagIssues.warnings.map((message) => ({ message })),
   }
-  const issueCount = issues.errors.length + issues.warnings.length
+  const issueCount = structure.errors.length + structure.warnings.length + tagProblems.errors.length + tagProblems.warnings.length
   const reverse = reverseVariant(variants, current)
 
   return (
@@ -212,7 +212,7 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
           <TagsForm key={current.id} id={current.id} tags={current.tags} base={baseOf(current.id)} set={ROUTE_SET} loggedIn={loggedIn} label="" suggestions={suggestions} onEdit={onEdit} />
         </div>
       )}
-      {section === 'issues' && <IssuesSection issues={issues} onOpen={(issue) => issue.at && onFocusIssue(issue.at)} />}
+      {section === 'issues' && <IssuesSection structure={structure} tags={tagProblems} onOpen={(issue) => issue.at && onFocusIssue(issue.at)} />}
     </PanelShell>
   )
 }

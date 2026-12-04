@@ -1,5 +1,7 @@
-import { stopAreaOf, type RouteSource, type Stop, type StationDetails, type StopAreaMember } from '@/core/data/geojson'
-import { displayStopName } from '@/ui/format'
+import type { ReactNode } from 'react'
+import { lineColourTag, stopAreaOf, type Platform, type RouteSource, type Stop, type StationDetails, type StopAreaMember } from '@/core/data/geojson'
+import { resolveColour } from '@/core/data/colour'
+import { directionLabel, displayStopName } from '@/ui/format'
 import { cn } from '@/lib/utils'
 import { PanelShell } from './PanelShell'
 import { PanelHeader } from './PanelHeader'
@@ -18,99 +20,139 @@ export interface StationViewProps {
   onBack: () => void
 }
 
-/** One station member as a row: what it is, its name, and whether the selected route uses it. */
-interface MemberRow {
-  key: string
-  label: string
-  note: string
-  inRoute: boolean
-}
-
-type Group = 'Stops' | 'Platforms' | 'Entrances' | 'Other'
-const GROUPS: Group[] = ['Stops', 'Platforms', 'Entrances']
-
-/** The group a member belongs to, from its kind. Anything without a transport kind goes to Other. */
-function groupOf(kind: string | undefined): Group {
-  if (kind === 'Stop position') return 'Stops'
-  if (kind === 'Platform') return 'Platforms'
-  if (kind === 'Entrance') return 'Entrances'
-  return 'Other'
-}
+type Marker = 'stop' | 'platform' | 'entrance'
 
 /** A member role in plain words. Only entry and exit restrictions are worth a note. */
-function roleNote(member: StopAreaMember): string {
-  if (member.role.endsWith('entry_only')) return 'entry only'
-  if (member.role.endsWith('exit_only')) return 'exit only'
+function roleNote(role: string | undefined): string {
+  if (role?.endsWith('entry_only')) return 'entry only'
+  if (role?.endsWith('exit_only')) return 'exit only'
   return ''
 }
 
-/** One row of the station list. Members of the route are solid; the others are faded. */
-function MemberRowView({ row }: { row: MemberRow }) {
+/** The map marker of a member kind: a ring for a stop, a bar for a platform, a square for an entrance. A dashed outline means not linked or missing. */
+function MarkerIcon({ marker, dashed }: { marker: Marker; dashed?: boolean }) {
+  if (marker === 'stop') {
+    return <span aria-hidden className={cn('size-3 rounded-full border-[3px] bg-surface', dashed ? 'border-dashed border-border-control' : 'border-ink')} />
+  }
+  if (marker === 'platform') {
+    return <span aria-hidden className={cn('h-[9px] w-3.5 rounded-sm', dashed ? 'border-2 border-dashed border-border-control' : 'bg-accent')} />
+  }
+  return <span aria-hidden className="size-3 bg-ink" />
+}
+
+/** One row of a card: marker, name, a small caption and an optional note on the right. */
+function Row({ marker, name, caption, note, dashed }: { marker: Marker; name: string; caption?: string; note?: string; dashed?: boolean }) {
   return (
-    <li
-      className={cn(
-        'flex items-start gap-2 rounded-lg border px-3 py-2',
-        row.inRoute ? 'border-border bg-surface' : 'border-transparent text-ink-subtle opacity-60',
-      )}
-    >
-      <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', row.inRoute ? 'bg-accent' : 'bg-border')} />
-      <span className="min-w-0 flex-1 break-words">{row.label}</span>
-      {row.note && <span className="text-caption shrink-0 text-ink-subtle">{row.note}</span>}
+    <li className={cn('flex items-center gap-2.5 border-t border-border-subtle px-2.5 py-2 first:border-t-0 hover:bg-surface-hover', dashed && 'text-ink-subtle')}>
+      <span className="flex w-4 shrink-0 justify-center">
+        <MarkerIcon marker={marker} dashed={dashed} />
+      </span>
+      <span className="min-w-0 flex-1 break-words">
+        {name}
+        {caption && <span className="text-caption block text-ink-subtle">{caption}</span>}
+      </span>
+      {note && <span className="text-caption shrink-0 rounded-sm border border-border px-1.5 text-ink-muted">{note}</span>}
     </li>
   )
 }
 
-/** The station view of the left column: the members of the station, grouped by kind, the route's own first. */
+/** A bordered card of rows. The selected route's card is outlined in the accent. */
+function Card({ title, tag, colour, current, dashed, children }: { title?: string; tag?: string; colour?: string; current?: boolean; dashed?: boolean; children: ReactNode }) {
+  return (
+    <div className={cn('overflow-hidden rounded-lg border', current ? 'border-accent shadow-[0_0_0_1px_var(--color-accent)]' : dashed ? 'border-dashed border-border-control' : 'border-border')}>
+      {title && (
+        <div className={cn('flex items-center gap-2 px-2.5 py-2 font-semibold', current ? 'bg-accent-tint' : 'bg-surface-sunken')}>
+          <span aria-hidden className="h-3 w-1 shrink-0 rounded-sm" style={{ background: colour }} />
+          <span className="min-w-0 flex-1 break-words">{title}</span>
+          {tag && <span className="text-caption font-normal text-ink-subtle">{tag}</span>}
+        </div>
+      )}
+      <ul>{children}</ul>
+    </div>
+  )
+}
+
+function Heading({ children }: { children: ReactNode }) {
+  return <h3 className="text-caption pt-1 font-semibold tracking-wide text-ink-subtle uppercase">{children}</h3>
+}
+
+function platformRows(platforms: readonly Platform[]): ReactNode {
+  if (platforms.length === 0) return <Row marker="platform" name="No platform on the map" dashed />
+  return platforms.map((platform) => <Row key={platform.key} marker="platform" name={platform.name || 'Platform'} caption={platform.ref ? `ref ${platform.ref}` : undefined} />)
+}
+
+/** The station view of the left column: a card for the selected route and for each other route of the line, then entrances and anything not linked to a route. */
 export function StationView({ stop, route, details, position, total, lineName, onBack }: StationViewProps) {
   const area = stopAreaOf(route, stop.key)
-  const routeKeys = new Set([...(route.stops ?? []), ...(route.platforms ?? [])].map((item) => item.key))
+  const colour = resolveColour(lineColourTag([route])).colour
 
-  // With a station area, its members are the list. Without one, only the stop and platforms of the route are shown.
-  const rows: { group: Group; row: MemberRow }[] = area
-    ? area.members.map((member) => ({
-        group: groupOf(member.kind),
-        row: { key: member.key, label: member.name || member.kind || 'Stop', note: roleNote(member), inRoute: routeKeys.has(member.key) },
-      }))
-    : [
-        { group: 'Stops' as Group, row: { key: stop.key, label: displayStopName(stop.name) || 'Stop', note: stop.role?.endsWith('entry_only') ? 'entry only' : '', inRoute: true } },
-        ...details.platforms.map((platform) => ({
-          group: 'Platforms' as Group,
-          row: { key: platform.key, label: platform.name || 'Platform', note: '', inRoute: true },
-        })),
-      ]
+  // The other routes of the line at this station, with the stop and the platforms each lists.
+  const others = details.otherStops.map(({ route: other, stop: otherStop }) => ({
+    route: other,
+    stop: otherStop,
+    platforms: details.otherPlatforms.filter((item) => item.route.id === other.id).map((item) => item.platform),
+  }))
+
+  // Members of the stop area that no route of the line lists: entrances apart, the rest not linked.
+  const listed = new Set<string>([
+    stop.key,
+    ...(route.stops ?? []).map((item) => item.key),
+    ...(route.platforms ?? []).map((item) => item.key),
+    ...details.otherStops.map((item) => item.stop.key),
+    ...details.otherPlatforms.map((item) => item.platform.key),
+  ])
+  const members: StopAreaMember[] = area?.members ?? []
+  const entrances = members.filter((member) => member.kind === 'Entrance')
+  const unlinked = members.filter((member) => member.kind !== 'Entrance' && !listed.has(member.key))
+  const markerOf = (member: StopAreaMember): Marker => (member.kind === 'Platform' ? 'platform' : member.kind === 'Stop position' ? 'stop' : 'entrance')
 
   return (
     <PanelShell
       label={displayStopName(stop.name)}
-      header={<PanelHeader back={{ label: lineName, onClick: onBack }} title={displayStopName(stop.name)} subtitle={`Station ${position} of ${total}`} />}
+      header={
+        <PanelHeader
+          back={{ label: lineName, onClick: onBack }}
+          title={displayStopName(stop.name)}
+          subtitle={`Station ${position} of ${total} · ${area ? 'stop area' : 'no stop area'}`}
+        />
+      }
     >
-      <PanelBody className="space-y-5">
-        {area?.name && area.name !== stop.name && <p className="text-caption text-ink-subtle">{area.name}</p>}
-        {[...GROUPS, 'Other' as Group].map((group) => {
-          const items = rows.filter((item) => item.group === group)
-          if (items.length === 0) return null
-          const list = (
-            <ul className="space-y-2">
-              {items.map((item) => (
-                <MemberRowView key={item.row.key} row={item.row} />
+      <PanelBody className="space-y-3 text-[13px]">
+        {!area && <p className="rounded-lg bg-surface-sunken px-3 py-2 text-caption text-ink-muted">Not grouped in a stop area. Grouping keeps the stops, platforms and entrances of the station together.</p>}
+
+        <Card title={directionLabel(route)} tag="this route" colour={colour} current>
+          <Row marker="stop" name={displayStopName(stop.name) || 'Stop'} caption="Stop" note={roleNote(stop.role)} />
+          {platformRows(details.platforms)}
+        </Card>
+
+        {others.map(({ route: other, stop: otherStop, platforms }) => (
+          <Card key={other.id} title={directionLabel(other)} tag="other route" colour={colour}>
+            <Row marker="stop" name={displayStopName(otherStop.name) || 'Stop'} caption="Stop" note={roleNote(otherStop.role)} />
+            {platforms.length > 0 && platformRows(platforms)}
+          </Card>
+        ))}
+
+        {entrances.length > 0 && (
+          <>
+            <Heading>Entrances</Heading>
+            <Card>
+              {entrances.map((member) => (
+                <Row key={member.key} marker="entrance" name={member.name || 'Entrance'} note={roleNote(member.role)} />
               ))}
-            </ul>
-          )
-          if (group !== 'Other') {
-            return (
-              <section key={group} className="space-y-2">
-                <h3 className="text-caption font-semibold text-ink-muted">{group}</h3>
-                {list}
-              </section>
-            )
-          }
-          return (
-            <details key={group} className="space-y-2">
-              <summary className="text-caption cursor-pointer font-semibold text-ink-muted">Other</summary>
-              {list}
-            </details>
-          )
-        })}
+            </Card>
+          </>
+        )}
+
+        {unlinked.length > 0 && (
+          <>
+            <Heading>Not linked to any route</Heading>
+            <Card dashed>
+              {unlinked.map((member) => (
+                <Row key={member.key} marker={markerOf(member)} name={member.name || member.kind || 'Stop'} caption={member.kind} note={roleNote(member.role)} dashed />
+              ))}
+            </Card>
+          </>
+        )}
       </PanelBody>
     </PanelShell>
   )

@@ -3,44 +3,91 @@ import { cn } from '@/lib/utils'
 import { PanelBody } from '../PanelBody'
 
 export interface IssuesSectionProps {
-  issues: { errors: Issue[]; warnings: Issue[] }
+  /** The problems in the route's stops and shape. */
+  structure: { errors: Issue[]; warnings: Issue[] }
+  /** The problems in the route's tags. */
+  tags: { errors: Issue[]; warnings: Issue[] }
   /** Shows the place a problem is at on the map. */
   onOpen: (issue: Issue) => void
 }
 
-const ROW = 'flex min-h-10 w-full items-center rounded-md px-2 py-1.5 text-left text-[12px] leading-4'
+type Severity = 'error' | 'warning'
 
-/** The problems found in the route, errors first. A problem with a place on the map is a button that shows it. */
-export function IssuesSection({ issues, onOpen }: IssuesSectionProps) {
-  const count = issues.errors.length + issues.warnings.length
-  const rows = (list: Issue[], tone: string, prefix: string) =>
-    list.map((issue, index) =>
-      issue.at ? (
-        <li key={`${prefix}-${index}`}>
-          <button
-            type="button"
-            onClick={() => onOpen(issue)}
-            className={cn(ROW, 'cursor-pointer hover:bg-surface-hover focus-visible:shadow-focus focus-visible:outline-none', tone)}
-          >
-            {issue.message}
-          </button>
-        </li>
-      ) : (
-        <li key={`${prefix}-${index}`} className={cn(ROW, tone)}>
-          {issue.message}
-        </li>
-      ),
-    )
+const ROW = 'relative grid grid-cols-[18px_1fr_auto] items-center gap-x-2 rounded-md py-2 pr-2 pl-3 text-left text-[13px] leading-[18px]'
+
+/** A problem row: the message, where it is, and "Show" when it has a place on the map. */
+function IssueRow({ issue, severity, onOpen }: { issue: Issue; severity: Severity; onOpen: (issue: Issue) => void }) {
+  const bar = severity === 'error' ? 'before:bg-danger' : 'before:bg-warning'
+  const content = (
+    <>
+      <span aria-hidden className={severity === 'error' ? 'text-danger' : 'text-warning'}>
+        {severity === 'error' ? '●' : '▲'}
+      </span>
+      <span className="font-medium">
+        <span className="sr-only">{severity === 'error' ? 'Error: ' : 'Warning: '}</span>
+        {issue.message}
+      </span>
+      {issue.at && <span className="text-caption text-ink-subtle opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">Show ›</span>}
+    </>
+  )
+  const base = cn(ROW, 'before:absolute before:inset-y-0 before:left-0 before:w-[3px]', bar)
+  return issue.at ? (
+    <li>
+      <button
+        type="button"
+        onClick={() => onOpen(issue)}
+        className={cn(base, 'group w-full cursor-pointer hover:bg-surface-hover focus-visible:shadow-focus focus-visible:outline-none')}
+      >
+        {content}
+      </button>
+    </li>
+  ) : (
+    <li className={base}>{content}</li>
+  )
+}
+
+/** One group of problems under a heading with its count, errors first. */
+function Group({ title, issues, onOpen }: { title: string; issues: IssuesSectionProps['tags']; onOpen: (issue: Issue) => void }) {
+  const total = issues.errors.length + issues.warnings.length
+  if (total === 0) return null
   return (
-    <PanelBody className="text-[13px]">
-      {count === 0 ? (
-        <p className="text-ink-muted">No issues found in this route&apos;s tags.</p>
-      ) : (
-        <ul className="space-y-1">
-          {rows(issues.errors, 'text-danger', 'error')}
-          {rows(issues.warnings, 'text-ink', 'warning')}
-        </ul>
-      )}
+    <section className="space-y-1">
+      <h3 className="text-caption flex justify-between pt-2 font-semibold tracking-wide text-ink-subtle uppercase">
+        {title}
+        <span>{total}</span>
+      </h3>
+      <ul className="space-y-1">
+        {issues.errors.map((issue, index) => (
+          <IssueRow key={`error-${index}`} issue={issue} severity="error" onOpen={onOpen} />
+        ))}
+        {issues.warnings.map((issue, index) => (
+          <IssueRow key={`warning-${index}`} issue={issue} severity="warning" onOpen={onOpen} />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** The problems found in the route, grouped by what they concern, with a count of errors and warnings on top. */
+export function IssuesSection({ structure, tags, onOpen }: IssuesSectionProps) {
+  const errors = structure.errors.length + tags.errors.length
+  const warnings = structure.warnings.length + tags.warnings.length
+  if (errors + warnings === 0) {
+    return (
+      <PanelBody className="text-[13px]">
+        <p className="rounded-lg bg-success-tint px-3 py-2.5 text-success">✓ Nothing to fix in this route.</p>
+        <p className="text-caption mt-2 text-ink-subtle">Checked: stop order and position, platforms, route tags and name.</p>
+      </PanelBody>
+    )
+  }
+  return (
+    <PanelBody className="space-y-2 text-[13px]">
+      <p className="text-caption text-ink-muted">
+        <b className="text-ink">{errors}</b> {errors === 1 ? 'error' : 'errors'} · <b className="text-ink">{warnings}</b>{' '}
+        {warnings === 1 ? 'warning' : 'warnings'}
+      </p>
+      <Group title="Stops and shape" issues={structure} onOpen={onOpen} />
+      <Group title="Tags" issues={tags} onOpen={onOpen} />
     </PanelBody>
   )
 }
