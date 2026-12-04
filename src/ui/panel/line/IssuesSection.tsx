@@ -1,3 +1,4 @@
+import { ChevronRight, CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react'
 import type { Issue } from '@/core/osm/structure'
 import { cn } from '@/lib/utils'
 import { PanelBody } from '../PanelBody'
@@ -20,14 +21,14 @@ function IssueRow({ issue, severity, onOpen }: { issue: Issue; severity: Severit
   const bar = severity === 'error' ? 'before:bg-danger' : 'before:bg-warning'
   const content = (
     <>
-      <span aria-hidden className={severity === 'error' ? 'text-danger' : 'text-warning'}>
-        {severity === 'error' ? '●' : '▲'}
-      </span>
+      {severity === 'error' ? <CircleAlert aria-hidden className="size-4 text-danger" /> : <TriangleAlert aria-hidden className="size-4 text-warning" />}
       <span className="font-medium">
         <span className="sr-only">{severity === 'error' ? 'Error: ' : 'Warning: '}</span>
         {issue.message}
       </span>
-      {issue.at && <span className="text-caption text-ink-subtle opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">Show ›</span>}
+      {issue.at && <span className="text-caption flex items-center text-ink-subtle opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
+          Show <ChevronRight aria-hidden className="size-3.5" />
+        </span>}
     </>
   )
   const base = cn(ROW, 'before:absolute before:inset-y-0 before:left-0 before:w-[3px]', bar)
@@ -75,7 +76,9 @@ export function IssuesSection({ structure, tags, onOpen }: IssuesSectionProps) {
   if (errors + warnings === 0) {
     return (
       <PanelBody className="text-[13px]">
-        <p className="rounded-lg bg-success-tint px-3 py-2.5 text-success">✓ Nothing to fix in this route.</p>
+        <p className="flex items-center gap-2 rounded-lg bg-success-tint px-3 py-2.5 text-success">
+          <CircleCheck aria-hidden className="size-4" /> Nothing to fix in this route.
+        </p>
         <p className="text-caption mt-2 text-ink-subtle">Checked: stop order and position, platforms, route tags and name.</p>
       </PanelBody>
     )
