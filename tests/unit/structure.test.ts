@@ -24,12 +24,12 @@ describe('checkStructure', () => {
 
   it('a stop or platform with an empty role', () => {
     const result = checkStructure(route([stop(1, ''), platform(2)]))
-    expect(result.errors).toContain("Member has an empty or missing role (node 1).")
+    expect(result.errors).toContain("Member has an empty or missing role.")
   })
 
   it('a role that does not match public_transport', () => {
     const result = checkStructure(route([stop(1, 'platform'), platform(2)]))
-    expect(result.errors.some((message) => message.startsWith('Role does not match') && message.includes('node 1'))).toBe(true)
+    expect(result.errors.some((message) => message.startsWith('Role does not match'))).toBe(true)
   })
 
   it('a stop_position role on a way', () => {

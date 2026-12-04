@@ -15,6 +15,10 @@ export interface IssueAt {
 export interface Issue {
   message: string
   at?: IssueAt
+  /** The OSM object the message is about. */
+  object?: { type: 'node' | 'way'; id: number }
+  /** The tag that fixes the problem, in plain text, when there is one. */
+  fix?: string
 }
 
 export interface StructureIssues {
@@ -47,6 +51,13 @@ function memberPosition(route: RouteSource, member: RouteMember): IssueAt | unde
   return index >= 0 ? centreOf(route.lines[index] ?? []) : undefined
 }
 
+/** The public_transport tag a role calls for, as plain text. Undefined for a role that calls for none. */
+function expectedTag(role: string): string | undefined {
+  if (STOP_ROLES.has(role)) return `public_transport=stop_position is expected for role ${role}`
+  if (PLATFORM_ROLES.has(role)) return `public_transport=platform is expected for role ${role}`
+  return undefined
+}
+
 /** The problems in the member list of a route. Routes saved without their members have none. */
 export function checkStructure(route: RouteSource): StructureIssues {
   const errors: Issue[] = []
@@ -57,18 +68,18 @@ export function checkStructure(route: RouteSource): StructureIssues {
   const at = (member: RouteMember) => memberPosition(route, member)
 
   for (const member of members) {
-    const kind = `${member.type} ${member.ref}`
+    const object = { type: member.type, id: member.ref }
     const isStopPosition = member.publicTransport === 'stop_position'
     const isPlatform = member.publicTransport === 'platform'
     if (member.role === '' && (isStopPosition || isPlatform)) {
-      errors.push({ message: `Member has an empty or missing role (${kind}).`, at: at(member) })
+      errors.push({ message: 'Member has an empty or missing role.', at: at(member), object })
     } else if (member.role !== '' && isStopPosition && !STOP_ROLES.has(member.role)) {
-      errors.push({ message: `Role does not match the object's public_transport (${kind}).`, at: at(member) })
+      errors.push({ message: "Role does not match the object's public_transport.", at: at(member), object, fix: expectedTag(member.role) })
     } else if (member.role !== '' && isPlatform && !PLATFORM_ROLES.has(member.role)) {
-      errors.push({ message: `Role does not match the object's public_transport (${kind}).`, at: at(member) })
+      errors.push({ message: "Role does not match the object's public_transport.", at: at(member), object, fix: expectedTag(member.role) })
     }
     if (STOP_ROLES.has(member.role) && member.type === 'way') {
-      errors.push({ message: `stop_position must be a node (${kind}).`, at: at(member) })
+      errors.push({ message: 'stop_position must be a node.', at: at(member), object })
     }
   }
 
@@ -101,13 +112,13 @@ function checkRouteEnds(route: RouteSource, members: RouteMember[], warnings: Is
     const index = nodes.indexOf(stop.ref)
     const what = label.toLowerCase()
     if (index === -1) {
-      warnings.push({ message: `${label} way does not hold the ${what} stop (way ${way.ref}).`, at: memberPosition(route, way) })
+      warnings.push({ message: `${label} way does not hold the ${what} stop.`, at: memberPosition(route, way), object: { type: 'way', id: way.ref } })
       return
     }
     // A single way has no neighbour: the stop only has to be at one of its ends.
     const free = neighbour ? freeEnd(nodes, neighbour.nodes) : null
     const atEnd = free === null ? index === 0 || index === nodes.length - 1 : index === (free === 'start' ? 0 : nodes.length - 1)
-    if (!atEnd) warnings.push({ message: `${label} way runs past the ${what} stop (way ${way.ref}).`, at: memberPosition(route, stop) })
+    if (!atEnd) warnings.push({ message: `${label} way runs past the ${what} stop.`, at: memberPosition(route, stop), object: { type: 'way', id: way.ref } })
   }
   check(tracks[0], tracks[1], stops[0], 'First')
   check(tracks[tracks.length - 1], tracks[tracks.length - 2], stops[stops.length - 1], 'Last')

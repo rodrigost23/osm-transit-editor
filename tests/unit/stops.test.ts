@@ -192,6 +192,19 @@ describe('stationClusters', () => {
     expect(clusters.get('a')).toBe(clusters.get('c'))
     expect(clusters.get('d')).not.toBe(clusters.get('a'))
   })
+
+  const at = (key: string, lat: number, lon: number) => ({ key, name: '', lat, lon })
+  const area = (id: number, ...keys: string[]) => ({ id, name: '', members: keys.map((key) => ({ key, role: '' })) })
+
+  it('joins stops of the same stop area even when they are far apart', () => {
+    const clusters = stationClusters([{ id: 1, tags: {}, lines: [], stops: [at('a', -22.9, -43.18), at('b', -22.95, -43.3)], stopAreas: [area(7, 'a', 'b')] }])
+    expect(clusters.get('a')).toBe(clusters.get('b'))
+  })
+
+  it('keeps close stops of different stop areas apart', () => {
+    const clusters = stationClusters([{ id: 1, tags: {}, lines: [], stops: [at('a', -22.9, -43.18), at('b', -22.9005, -43.18)], stopAreas: [area(7, 'a'), area(8, 'b')] }])
+    expect(clusters.get('a')).not.toBe(clusters.get('b'))
+  })
 })
 
 describe('contrastText', () => {

@@ -9,6 +9,10 @@ import { cn } from '@/lib/utils'
 import { PanelShell } from './PanelShell'
 import { PanelHeader } from './PanelHeader'
 import { PanelBody } from './PanelBody'
+import { OsmId } from './OsmId'
+import { RawTags } from './RawTags'
+import { tagsOfKey, tagsOfStopArea } from './raw-tags'
+import { parseRefKey } from '@/core/osm/model'
 
 export interface StationViewProps {
   stop: Stop
@@ -47,7 +51,8 @@ function MarkerIcon({ marker, dashed, role }: { marker: Marker; dashed?: boolean
 }
 
 /** One row of a card: marker, name, a small caption and an optional note on the right. */
-function Row({ marker, name, caption, note, dashed, role }: { marker: Marker; name: string; caption?: string; note?: string; dashed?: boolean; role?: string }) {
+function Row({ marker, name, caption, note, dashed, role, osmKey, route }: { marker: Marker; name: string; caption?: string; note?: string; dashed?: boolean; role?: string; osmKey?: string; route?: RouteSource }) {
+  const ref = osmKey ? parseRefKey(osmKey) : undefined
   return (
     <li className={cn('flex items-center gap-2.5 border-t border-border-subtle px-2.5 py-2 first:border-t-0 hover:bg-surface-hover', dashed && 'text-ink-subtle')}>
       <span className="flex w-4 shrink-0 justify-center">
@@ -57,6 +62,8 @@ function Row({ marker, name, caption, note, dashed, role }: { marker: Marker; na
         {name}
         {caption && <span className="text-caption block text-ink-subtle">{caption}</span>}
         {role && role !== 'stop' && <span className="ui-code text-caption block text-ink-subtle">{role}</span>}
+        {ref && <OsmId type={ref.type} id={ref.id} className="text-caption" />}
+        {osmKey && route && <RawTags tags={tagsOfKey(route, osmKey)} />}
       </span>
       {note && <span className="text-caption shrink-0 rounded-sm border border-border px-1.5 text-ink-muted">{note}</span>}
     </li>
@@ -91,7 +98,7 @@ function hasUnloadedPlatforms(route: RouteSource): boolean {
 
 function platformRows(platforms: readonly Platform[], route: RouteSource): ReactNode {
   if (platforms.length === 0) return <Row marker="platform" name={hasUnloadedPlatforms(route) ? 'Platform not loaded yet' : 'No platform in OSM'} dashed />
-  return platforms.map((platform) => <Row key={platform.key} marker="platform" name={platform.name || 'Platform'} caption={platform.ref ? `ref ${platform.ref}` : undefined} />)
+  return platforms.map((platform) => <Row key={platform.key} marker="platform" osmKey={platform.key} route={route} name={platform.name || 'Platform'} caption={platform.ref ? `ref ${platform.ref}` : undefined} />)
 }
 
 /** The station view of the left column: a card for the selected route and for each other route of the line, then entrances and anything not linked to a route. */
@@ -133,16 +140,22 @@ export function StationView({ stop, route, details, position, total, lineName, o
       }
     >
       <PanelBody className="space-y-3 text-[13px]">
+        {area && (
+          <div className="text-caption text-ink-muted">
+            Stop area <OsmId type="relation" id={area.id} />
+            <RawTags tags={tagsOfStopArea(route, area.id)} />
+          </div>
+        )}
         {!area && <p className="rounded-lg bg-surface-sunken px-3 py-2 text-caption text-ink-muted">Not grouped in a stop area. Grouping keeps the stops, platforms and entrances of the station together.</p>}
 
         <Card title={routeLabel(route, siblings).text} hint={routeLabel(route, siblings).why} tag="this route" colour={colour} current>
-          <Row marker="stop" name={displayStopName(stop.name) || 'Stop'} caption="Stop" role={stop.role} note={roleNote(stop.role)} />
+          <Row marker="stop" osmKey={stop.key} route={route} name={displayStopName(stop.name) || 'Stop'} caption="Stop" role={stop.role} note={roleNote(stop.role)} />
           {platformRows(details.platforms, route)}
         </Card>
 
         {others.map(({ route: other, stop: otherStop, platforms }) => (
           <Card key={other.id} title={routeLabel(other, siblings).text} hint={routeLabel(other, siblings).why} tag="other route" colour={colour}>
-            <Row marker="stop" name={displayStopName(otherStop.name) || 'Stop'} caption="Stop" role={otherStop.role} note={roleNote(otherStop.role)} />
+            <Row marker="stop" osmKey={otherStop.key} route={other} name={displayStopName(otherStop.name) || 'Stop'} caption="Stop" role={otherStop.role} note={roleNote(otherStop.role)} />
             {platforms.length > 0 && platformRows(platforms, other)}
           </Card>
         ))}
@@ -152,7 +165,7 @@ export function StationView({ stop, route, details, position, total, lineName, o
             <Heading>Entrances</Heading>
             <Card>
               {entrances.map((member) => (
-                <Row key={member.key} marker="entrance" role={member.role} name={member.name || 'Entrance'} note={roleNote(member.role)} />
+                 <Row key={member.key} marker="entrance" osmKey={member.key} route={route} role={member.role} name={member.name || 'Entrance'} note={roleNote(member.role)} />
               ))}
             </Card>
           </>
@@ -163,7 +176,7 @@ export function StationView({ stop, route, details, position, total, lineName, o
             <Heading>Not used by this line</Heading>
             <Card dashed>
               {unlinked.map((member) => (
-                <Row key={member.key} marker={markerOf(member)} role={member.role} name={member.name || member.kind || 'Stop'} caption={member.kind} note={roleNote(member.role)} dashed />
+                <Row key={member.key} marker={markerOf(member)} osmKey={member.key} route={route} role={member.role} name={member.name || member.kind || 'Stop'} caption={member.kind} note={roleNote(member.role)} dashed />
               ))}
             </Card>
           </>

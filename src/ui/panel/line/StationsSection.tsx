@@ -4,6 +4,9 @@ import { stopAreaOf, type RouteSource, type Stop } from '@/core/data/route'
 import { displayStopName } from '@/ui/format'
 import { cn } from '@/lib/utils'
 import { PanelMessage } from '../PanelMessage'
+import { OsmId } from '../OsmId'
+import { RawTags } from '../RawTags'
+import { tagsOfKey } from '../raw-tags'
 
 export interface StationsSectionProps {
   stops: Stop[]
@@ -40,10 +43,6 @@ export function StationsSection({ stops, variants, current, onChooseStop }: Stat
                     {displayStopName(stop.name)}
                   </span>
                   {area?.name && <span className="block truncate text-[11px] text-ink-muted">{area.name}</span>}
-                  <span className="ui-code block truncate text-ink-subtle">
-                    {ref?.type} {ref?.id}
-                    {stop.role && stop.role !== 'stop' ? ` · ${stop.role}` : ''}
-                  </span>
                   <span className="mt-0.5 flex flex-wrap gap-1.5 text-[11px] leading-4">
                     <span className="rounded border border-border px-1.5 text-ink-muted">{details.otherStops.length > 0 ? 'both routes' : 'this route'}</span>
                     <span className={cn('rounded px-1.5', platformCount > 0 ? 'bg-accent-tint font-semibold text-accent' : 'text-ink-subtle')}>
@@ -52,6 +51,11 @@ export function StationsSection({ stops, variants, current, onChooseStop }: Stat
                   </span>
                 </span>
               </button>
+              <div className="pb-1.5 pl-11 text-[11px]">
+                {ref && <OsmId type={ref.type} id={ref.id} />}
+                {stop.role && stop.role !== 'stop' && <span className="ui-code text-ink-subtle"> · {stop.role}</span>}
+                <RawTags tags={tagsOfKey(current, stop.key)} />
+              </div>
             </li>
           )
         })}

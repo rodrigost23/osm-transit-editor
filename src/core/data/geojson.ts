@@ -85,11 +85,18 @@ export const STATION_RADIUS_METRES = 150
 /**
  * The station of each stop, as the key of one stop of the station. Stops within STATION_RADIUS_METRES of
  * each other are joined, transitively, so a station on several tracks or in several modes is one station.
- * Names are not compared: the same station can carry different names in different modes.
+ * Stops in a loaded stop_area form one station together and are never joined by distance. Names are not compared: the same station can carry different names in different modes.
  */
 export function stationClusters(routes: readonly RouteSource[]): Map<string, string> {
   const stops = new Map<string, Stop>()
   for (const route of routes) for (const stop of route.stops ?? []) if (!stops.has(stop.key)) stops.set(stop.key, stop)
+  // Stops that are members of a loaded stop_area belong to that area's station, whatever their distance.
+  const areaOf = new Map<string, number>()
+  for (const route of routes) {
+    for (const area of route.stopAreas ?? []) {
+      for (const member of area.members) if (stops.has(member.key) && !areaOf.has(member.key)) areaOf.set(member.key, area.id)
+    }
+  }
   const parent = new Map<string, string>()
   const root = (key: string): string => {
     let current = key
@@ -110,12 +117,24 @@ export function stationClusters(routes: readonly RouteSource[]): Map<string, str
     const cell = cellOf(stop)
     buckets.set(cell, [...(buckets.get(cell) ?? []), stop])
   }
+  const firstOfArea = new Map<number, string>()
   for (const stop of stops.values()) {
+    const area = areaOf.get(stop.key)
+    if (area === undefined) continue
+    const first = firstOfArea.get(area)
+    if (first === undefined) firstOfArea.set(area, stop.key)
+    else {
+      const [a, b] = [root(first), root(stop.key)]
+      if (a !== b) parent.set(a > b ? a : b, a > b ? b : a)
+    }
+  }
+  for (const stop of stops.values()) {
+    if (areaOf.has(stop.key)) continue
     const [x, y] = cellOf(stop).split(',').map(Number)
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
         for (const other of buckets.get(`${x + dx},${y + dy}`) ?? []) {
-          if (other.key <= stop.key) continue
+          if (other.key <= stop.key || areaOf.has(other.key)) continue
           if (metresBetween([stop.lon, stop.lat], [other.lon, other.lat]) > STATION_RADIUS_METRES) continue
           const [a, b] = [root(stop.key), root(other.key)]
           if (a !== b) parent.set(a > b ? a : b, a > b ? b : a)

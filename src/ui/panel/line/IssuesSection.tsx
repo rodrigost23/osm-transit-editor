@@ -2,6 +2,7 @@ import { ChevronRight, CircleAlert, CircleCheck, TriangleAlert } from 'lucide-re
 import type { Issue } from '@/core/osm/structure'
 import { cn } from '@/lib/utils'
 import { PanelBody } from '../PanelBody'
+import { OsmId } from '../OsmId'
 
 export interface IssuesSectionProps {
   /** The problems in the route's stops and shape. */
@@ -25,11 +26,17 @@ function IssueRow({ issue, severity, onOpen }: { issue: Issue; severity: Severit
       <span className="font-medium">
         <span className="sr-only">{severity === 'error' ? 'Error: ' : 'Warning: '}</span>
         {issue.message}
+        {issue.fix && <span className="text-caption block font-normal text-ink-muted">{issue.fix}</span>}
       </span>
       {issue.at && <span className="text-caption flex items-center text-ink-subtle opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
           Show <ChevronRight aria-hidden className="size-3.5" />
         </span>}
     </>
+  )
+  const link = issue.object && (
+    <div className="pb-1 pl-9 text-[11px]">
+      <OsmId type={issue.object.type} id={issue.object.id} />
+    </div>
   )
   const base = cn(ROW, 'before:absolute before:inset-y-0 before:left-0 before:w-[3px]', bar)
   return issue.at ? (
@@ -41,9 +48,13 @@ function IssueRow({ issue, severity, onOpen }: { issue: Issue; severity: Severit
       >
         {content}
       </button>
+      {link}
     </li>
   ) : (
-    <li className={base}>{content}</li>
+    <li>
+      <div className={base}>{content}</div>
+      {link}
+    </li>
   )
 }
 
