@@ -34,7 +34,7 @@ describe('checkStructure', () => {
 
   it('a stop_position role on a way', () => {
     const result = checkStructure(route([{ type: 'way', ref: 5, role: 'stop', publicTransport: 'stop_position' }, platform(2)]))
-    expect(result.errors).toContain('stop_position must be a node (way 5).')
+    expect(result.errors).toContain('stop_position must be a node.')
   })
 
   it('a stop after a way', () => {
@@ -69,22 +69,22 @@ describe('checkStructure', () => {
 
     it('reports a last way that runs past the last stop', () => {
       const result = checkStructure(ends([1, 5, 20], [20, 6, 2, 7]))
-      expect(result.warnings).toContain('Last way runs past the last stop (way 11).')
+      expect(result.warnings).toContain('Last way runs past the last stop.')
     })
 
     it('reports a first way that runs before the first stop', () => {
       const result = checkStructure(ends([7, 1, 5, 20], [20, 6, 2]))
-      expect(result.warnings).toContain('First way runs past the first stop (way 10).')
+      expect(result.warnings).toContain('First way runs past the first stop.')
     })
 
     it('reports a way that does not hold the stop', () => {
       const result = checkStructure(ends([1, 5, 20], [20, 6, 8]))
-      expect(result.warnings).toContain('Last way does not hold the last stop (way 11).')
+      expect(result.warnings).toContain('Last way does not hold the last stop.')
     })
 
     it('checks a single way by its ends', () => {
       expect(checkStructure(route([stop(1), stop(2), track(10, '', [1, 5, 2])])).warnings).toEqual([])
-      expect(checkStructure(route([stop(1), stop(2), track(10, '', [1, 5, 2, 9])])).warnings).toContain('Last way runs past the last stop (way 10).')
+      expect(checkStructure(route([stop(1), stop(2), track(10, '', [1, 5, 2, 9])])).warnings).toContain('Last way runs past the last stop.')
     })
 
     it('skips ways that were not loaded', () => {
