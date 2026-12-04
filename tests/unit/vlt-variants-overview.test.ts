@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { linesToGeoJSON, type RouteSource } from '@/core/data/geojson'
+import { linesToGeoJSON } from '@/core/data/geojson'
+import { type RouteSource } from '@/core/data/route'
 
 // Route masters with two directions that share the Rodoviária and Cinelândia corridor but serve
 // different stretches in between (as in route master 6667548, VLT Carioca Linha 1: routes 6667528 and 6667529).

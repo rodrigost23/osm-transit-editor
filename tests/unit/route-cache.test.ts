@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { relationRoute, RouteLoader, type LoaderOptions } from '@/core/data/route-loader'
-import { parseOsmJson } from '@/core/data/osm-json'
+import { RouteLoader, type LoaderOptions } from '@/core/data/route-loader'
+import { relationRoute } from '@/core/data/route'
+import { parseOsmJson } from '@/core/osm/osm-json'
 import { MemoryStore } from '@/core/data/store'
 import { tileBox, type BoundingBox } from '@/core/data/tiles'
 
@@ -111,10 +112,11 @@ describe('partial coverage', () => {
 })
 
 describe('moving the saved data from the old format', () => {
-  it('uses old saved routes and tiles without a request, then removes the old keys', async () => {
+  it('uses old saved tiles without a request, fetches old saved routes again, then removes the old keys', async () => {
     const store = new MemoryStore(100_000)
     const route = relationRoute(parseOsmJson(FULL_JSON), 7)
     await store.set('route/v1/7', { value: route, savedAt: 0 })
+    await store.set('route/v3/7', { value: route, savedAt: 0 })
     for (let quarter = 0; quarter < 4; quarter++) {
       await store.set(`v1/14/6226/9263/${quarter}`, { value: [7], savedAt: 0 })
     }
@@ -122,9 +124,12 @@ describe('moving the saved data from the old format', () => {
 
     const result = await loaderFor(net, store).load(RIO_TILE, signal())
 
-    expect(net.calls).toEqual([])
+    // The tile is covered, so no map request is sent. The route was saved as drawn, not as OSM objects, so it is asked again.
+    expect(net.calls.some((url) => url.includes('/map.json'))).toBe(false)
+    expect(net.calls.some((url) => url.includes('/relation/7/full.json'))).toBe(true)
     expect(result.routes.map((item) => item.id)).toEqual([7])
     expect(await store.get('route/v1/7')).toBeUndefined()
+    expect(await store.get('route/v3/7')).toBeUndefined()
     expect(await store.get('v1/14/6226/9263/0')).toBeUndefined()
   })
 })

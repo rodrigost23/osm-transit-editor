@@ -1,4 +1,4 @@
-import type { RouteSource } from '@/core/data/geojson'
+import type { OsmRelation } from '@/core/osm/model'
 import { MASTER_SET } from '@/core/osm/route-fields'
 import type { TagsFormProps } from '../TagsForm'
 import { TagsForm } from '../TagsForm'
@@ -6,7 +6,7 @@ import { Checkbox } from '@/ui/components/ui/checkbox'
 import { Label } from '@/ui/components/ui/label'
 
 export interface MasterEditorProps {
-  master: Pick<RouteSource, 'id' | 'tags'>
+  master: OsmRelation
   routeCount: number
   alsoRoutes: boolean
   onAlsoRoutesChange: (value: boolean) => void
@@ -26,8 +26,7 @@ export function MasterEditor({ master, routeCount, alsoRoutes, onAlsoRoutesChang
       </Label>
       <TagsForm
         key={master.id}
-        id={master.id}
-        tags={master.tags}
+        element={master}
         base={base}
         set={MASTER_SET}
         loggedIn={loggedIn}

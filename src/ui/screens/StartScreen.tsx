@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { stationDetails, stationEntrancesToGeoJSON, type RouteSource } from '@/core/data/geojson'
+import { stationDetails, stationEntrancesToGeoJSON } from '@/core/data/geojson'
+import { type RouteSource } from '@/core/data/route'
+import { keyOf, type OsmElement, type RefKey } from '@/core/osm/model'
 import { groupLines, lineHeader, lineKey, lineVariants } from '@/core/data/lines'
 import { type MapPosition } from '@/core/map/position'
 import { MapView, type MapTarget } from '@/ui/map/MapView'
@@ -40,7 +42,9 @@ export function StartScreen() {
   // Each line is listed under its route_master's name and colour, or its own when it has none.
   const lines = groupLines(visible).map((group) => [lineHeader(group[0]), ...group.slice(1)])
   const reloadRef = useRef<() => void>(() => {})
-  const cacheRef = useRef<(id: number, tags: Record<string, string>, persist: boolean, version?: number) => Promise<void>>(() => Promise.resolve())
+  // Set by the map: redraws the routes that hold an object, and records objects an upload saved.
+  const redrawRef = useRef<(key: RefKey) => void>(() => undefined)
+  const savedRef = useRef<(elements: OsmElement[]) => Promise<void>>(() => Promise.resolve())
   // Set by the map: fetches one route from the OSM API again, keeping the pending edits on top.
   const refreshItemRef = useRef<(id: number) => void>(() => {})
   const reloadLineRef = useRef<(id: number) => Promise<void>>(async () => {})
@@ -49,7 +53,7 @@ export function StartScreen() {
   const [changesOpen, setChangesOpen] = useState(false)
   // Whether the review and save dialog is open.
   const [reviewOpen, setReviewOpen] = useState(false)
-  const drafts = useDrafts((id, tags) => void cacheRef.current(id, tags, false))
+  const drafts = useDrafts((key) => redrawRef.current(key))
   const draftRef = useRef(drafts.view)
   // Once every edit is reverted or saved, the Changes view closes, so it does not reopen on the next edit.
   if (drafts.pending.length === 0 && changesOpen) setChangesOpen(false)
@@ -117,7 +121,8 @@ export function StartScreen() {
         setHoveredLine={setHoveredLine}
         setVisible={setVisible}
         reloadRef={reloadRef}
-        cacheRef={cacheRef}
+        redrawRef={redrawRef}
+        savedRef={savedRef}
         refreshItemRef={refreshItemRef}
         reloadLineRef={reloadLineRef}
         draftRef={draftRef}
@@ -174,7 +179,7 @@ export function StartScreen() {
             setLineReloading(true)
             void reloadLineRef.current(selectedRoute.id).finally(() => setLineReloading(false))
           }}
-          baseOf={(id) => drafts.pending.find((change) => change.relationId === id)?.base}
+          baseOf={(key) => drafts.pending.find((change) => change.key === key)?.base.tags}
           onEdit={drafts.edit}
         />
         ) : null}
@@ -182,7 +187,7 @@ export function StartScreen() {
           <ChangesView
             pending={drafts.pending}
             onBack={() => setChangesOpen(false)}
-            onGoTo={goToRelation}
+            onGoTo={(ref) => ref.type === 'relation' && goToRelation(ref.id)}
             onRevert={drafts.discard}
             onRevertAll={drafts.discardAll}
             onReview={() => setReviewOpen(true)}
@@ -205,21 +210,20 @@ export function StartScreen() {
           changes={drafts.pending}
           onClose={() => setReviewOpen(false)}
           onSaved={(changes, result) => {
-            drafts.saved(changes.map((change) => change.relationId))
-            for (const change of changes) {
-              void cacheRef.current(change.relationId, change.tags, true, result.versions[change.relationId])
-              refreshItemRef.current(change.relationId)
-            }
+            drafts.saved(changes.map((change) => change.key))
+            void savedRef.current(result.saved)
+            for (const change of changes) if (change.ref.type === 'relation') refreshItemRef.current(change.ref.id)
           }}
           onReload={() => {
             setReviewOpen(false)
             reloadRef.current()
           }}
-          onResolve={(relationId, tags, server) => {
-            // The conflicting relation restarts from the server's copy, so the kept tags are the new base.
-            const change = drafts.pending.find((candidate) => candidate.relationId === relationId)
-            drafts.discard(relationId)
-            drafts.edit(relationId, server, tags, null, change?.name ?? `Relation ${relationId}`)
+          onResolve={(server, tags) => {
+            // The conflicting object restarts from the server's copy, so the kept tags are the new base.
+            const key = keyOf(server)
+            const change = drafts.pending.find((candidate) => candidate.key === key)
+            drafts.discard(key)
+            drafts.edit(server, { ...server, tags }, null, change?.name ?? `${server.type} ${server.id}`)
           }}
         />
       )}

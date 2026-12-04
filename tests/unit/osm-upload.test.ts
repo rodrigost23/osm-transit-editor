@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { RouteLoader } from '@/core/data/route-loader'
+import { recordToJson } from '@/core/data/route'
+import type { OsmRelation } from '@/core/osm/model'
+import { parseOsmJson } from '@/core/osm/osm-json'
 import {
   ConflictError,
   changesetLinks,
   changesetTags,
   createChangeset,
-  fetchCurrentRelation,
+  fetchCurrent,
   OsmWriteError,
-  uploadRelationEdits,
+  uploadEdits,
   type UploadRequest,
 } from '@/core/osm/upload'
 
@@ -55,8 +58,12 @@ const relationJson = (version: number, tags: Record<string, string>) =>
     { status: 200 },
   )
 
+/** A relation as the editor loaded it. Its members are not what the server has now: only the edited tags are sent. */
+const loaded = (id: number, tags: Record<string, string>): OsmRelation => ({ type: 'relation', id, version: 6, tags, members: [] })
+const edit = (id: number, base: Record<string, string>, tags: Record<string, string>) => ({ base: loaded(id, base), element: loaded(id, tags) })
+
 const request: UploadRequest = {
-  edits: [{ relationId: 42, baseTags: { name: 'A' }, tags: { name: 'B' } }],
+  edits: [edit(42, { name: 'A' }, { name: 'B' })],
   comment: 'Rename route',
   source: 'survey',
   createdBy: 'OSM Transit Editor/0.1.0',
@@ -65,7 +72,7 @@ const request: UploadRequest = {
 
 const diffResult = '<diffResult><relation old_id="42" new_id="42" new_version="8"/></diffResult>'
 
-describe('uploadRelationEdits', () => {
+describe('uploadEdits', () => {
   it('opens, uploads the fresh relation in one diff with the changeset, and closes the changeset', async () => {
     const { calls, fetchImpl } = fakeOsm({
       'PUT /api/0.6/changeset/create': () => new Response('555\n'),
@@ -74,9 +81,21 @@ describe('uploadRelationEdits', () => {
       'PUT /api/0.6/changeset/555/close': () => new Response(''),
     })
 
-    const result = await uploadRelationEdits(API, TOKEN, request, fetchImpl)
+    const result = await uploadEdits(API, TOKEN, request, fetchImpl)
 
-    expect(result).toEqual({ changesetId: 555, versions: { 42: 8 }, closeFailed: false })
+    expect(result).toMatchObject({ changesetId: 555, versions: { r42: 8 }, closeFailed: false })
+    expect(result.saved).toEqual([
+      {
+        type: 'relation',
+        id: 42,
+        version: 8,
+        tags: { name: 'B' },
+        members: [
+          { type: 'way', ref: 5, role: '' },
+          { type: 'node', ref: 1, role: 'stop' },
+        ],
+      },
+    ])
     expect(calls.map((call) => `${call.method} ${call.url.replace(API, '')}`)).toEqual([
       'PUT /api/0.6/changeset/create',
       'GET /api/0.6/relation/42.json',
@@ -106,12 +125,12 @@ describe('uploadRelationEdits', () => {
     })
     const two: UploadRequest = {
       ...request,
-      edits: [...request.edits, { relationId: 43, baseTags: { ref: '1' }, tags: { ref: '2' } }],
+      edits: [...request.edits, edit(43, { ref: '1' }, { ref: '2' })],
     }
 
-    const result = await uploadRelationEdits(API, TOKEN, two, fetchImpl)
+    const result = await uploadEdits(API, TOKEN, two, fetchImpl)
 
-    expect(result.versions).toEqual({ 42: 8, 43: 3 })
+    expect(result.versions).toEqual({ r42: 8, r43: 3 })
     expect(calls.filter((call) => call.url.endsWith('/upload'))).toHaveLength(1)
   })
 
@@ -122,7 +141,9 @@ describe('uploadRelationEdits', () => {
       'PUT /api/0.6/changeset/555/close': () => new Response(''),
     })
 
-    await expect(uploadRelationEdits(API, TOKEN, request, fetchImpl)).rejects.toBeInstanceOf(ConflictError)
+    const failure = await uploadEdits(API, TOKEN, request, fetchImpl).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(ConflictError)
+    expect((failure as ConflictError).details).toMatchObject({ key: 'r42', fields: ['tags'], server: { version: 9, tags: { name: 'Other' } } })
     expect(calls.some((call) => call.url.endsWith('/upload'))).toBe(false)
     expect(calls.at(-1)?.url).toContain('/changeset/555/close')
   })
@@ -135,7 +156,7 @@ describe('uploadRelationEdits', () => {
       'PUT /api/0.6/changeset/555/close': () => new Response(''),
     })
 
-    const failure = await uploadRelationEdits(API, TOKEN, request, fetchImpl).catch((error: unknown) => error)
+    const failure = await uploadEdits(API, TOKEN, request, fetchImpl).catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(ConflictError)
     expect(calls.at(-1)?.url).toContain('/changeset/555/close')
   })
@@ -148,7 +169,7 @@ describe('uploadRelationEdits', () => {
       'PUT /api/0.6/changeset/555/close': () => new Response(''),
     })
 
-    const failure = await uploadRelationEdits(API, TOKEN, request, fetchImpl).catch((error: unknown) => error)
+    const failure = await uploadEdits(API, TOKEN, request, fetchImpl).catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(OsmWriteError)
     expect((failure as OsmWriteError).status).toBe(400)
     expect((failure as OsmWriteError).message).toContain('bad tag')
@@ -162,7 +183,7 @@ describe('uploadRelationEdits', () => {
       'POST /api/0.6/changeset/555/upload': () => new Response('<diffResult/>'),
       'PUT /api/0.6/changeset/555/close': () => new Response(''),
     })
-    await expect(uploadRelationEdits(API, TOKEN, request, fetchImpl)).rejects.toThrow('did not confirm relation 42')
+    await expect(uploadEdits(API, TOKEN, request, fetchImpl)).rejects.toThrow('did not confirm relation 42')
   })
 
   it('reports a changeset that could not be closed after a saved change', async () => {
@@ -173,13 +194,13 @@ describe('uploadRelationEdits', () => {
       'PUT /api/0.6/changeset/555/close': () => new Response('', { status: 500 }),
     })
 
-    await expect(uploadRelationEdits(API, TOKEN, request, fetchImpl)).resolves.toEqual({ changesetId: 555, versions: { 42: 8 }, closeFailed: true })
+    await expect(uploadEdits(API, TOKEN, request, fetchImpl)).resolves.toMatchObject({ changesetId: 555, versions: { r42: 8 }, closeFailed: true })
   })
 
   it('sends nothing more when the changeset cannot be opened', async () => {
     const { calls, fetchImpl } = fakeOsm({ 'PUT /api/0.6/changeset/create': () => new Response('denied', { status: 403 }) })
 
-    await expect(uploadRelationEdits(API, TOKEN, request, fetchImpl)).rejects.toThrow(/does not allow/)
+    await expect(uploadEdits(API, TOKEN, request, fetchImpl)).rejects.toThrow(/does not allow/)
     expect(calls).toHaveLength(1)
   })
 })
@@ -192,7 +213,7 @@ describe('upload helpers', () => {
 
   it('rejects a relation response without the relation', async () => {
     const { fetchImpl } = fakeOsm({ 'GET /api/0.6/relation/42.json': () => new Response('{"elements":[]}') })
-    await expect(fetchCurrentRelation(API, TOKEN, 42, fetchImpl)).rejects.toThrow('was not in the response')
+    await expect(fetchCurrent(API, TOKEN, { type: 'relation', id: 42 }, fetchImpl)).rejects.toThrow('Relation 42 was not in the response')
   })
 
   it('fills in missing member roles with an empty role', async () => {
@@ -200,7 +221,8 @@ describe('upload helpers', () => {
       'GET /api/0.6/relation/42.json': () =>
         new Response(JSON.stringify({ elements: [{ type: 'relation', id: 42, version: 3, members: [{ type: 'way', ref: 9 }] }] })),
     })
-    await expect(fetchCurrentRelation(API, TOKEN, 42, fetchImpl)).resolves.toEqual({
+    await expect(fetchCurrent(API, TOKEN, { type: 'relation', id: 42 }, fetchImpl)).resolves.toEqual({
+      type: 'relation',
       id: 42,
       version: 3,
       tags: {},
@@ -226,32 +248,36 @@ describe('upload helpers', () => {
     ])
   })
 
-  it('updates the tags of a saved route and keeps its saved time', async () => {
-    const saved = { value: { lines: [], tags: { name: 'A' } }, savedAt: 5 }
-    const set = vi.fn(async () => undefined)
-    const store = { get: vi.fn(async () => saved), set }
-    const loader = new RouteLoader(API, { store })
-    await loader.updateRouteTags(42, { name: 'B' })
-    expect(set).toHaveBeenCalledWith(expect.any(String), { value: { lines: [], tags: { name: 'B' } }, savedAt: 5 })
+  const ROUTE = JSON.stringify({
+    elements: [
+      { type: 'relation', id: 42, version: 1, tags: { name: 'A' }, members: [{ type: 'way', ref: 5, role: '' }] },
+      { type: 'way', id: 5, version: 1, tags: { railway: 'subway' }, nodes: [1, 2] },
+      { type: 'node', id: 1, version: 1, lat: 0, lon: 0 },
+      { type: 'node', id: 2, version: 1, lat: 0, lon: 1 },
+    ],
   })
+  const savedRoute = (master: OsmRelation | null) => ({ value: recordToJson({ id: 42, data: parseOsmJson(ROUTE), master }), savedAt: 5 })
 
-  it('updates the master tags in the saved route', async () => {
+  it('puts saved objects in the saved route and keeps its saved time', async () => {
     const entries = new Map<string, { value: unknown; savedAt: number }>()
+    const master: OsmRelation = { type: 'relation', id: 9, version: 2, tags: { colour: 'red' }, members: [{ type: 'relation', ref: 42, role: '' }] }
     const store = {
-      get: vi.fn(async (key: string) => {
-        if (key.startsWith('route/')) return { value: { lines: [], tags: {}, master: { id: 9, tags: { colour: 'red' } } }, savedAt: 3 }
-        return undefined
-      }),
+      get: vi.fn(async (key: string) => (key.startsWith('route/') ? savedRoute(master) : undefined)),
       set: vi.fn(async (key: string, entry: { value: unknown; savedAt: number }) => void entries.set(key, entry)),
     }
-    await new RouteLoader(API, { store }).updateMasterTags(42, { colour: 'blue' })
-    expect([...entries.values()]).toEqual([{ value: { lines: [], tags: {}, master: { id: 9, tags: { colour: 'blue' } } }, savedAt: 3 }])
+    const route = { ...loaded(42, { name: 'B' }), version: 2, members: [{ type: 'way' as const, ref: 5, role: '' }] }
+    await new RouteLoader(API, { store }).saveElements([route, { ...master, version: 3, tags: { colour: 'blue' } }], [42])
+    expect(entries.size).toBe(1)
+    const [entry] = entries.values()
+    expect(entry.savedAt).toBe(5)
+    expect(entry.value).toMatchObject({ master: { version: 3, tags: { colour: 'blue' } } })
+    expect((entry.value as { elements: unknown[] }).elements).toContainEqual(route)
   })
 
   it('leaves a missing route alone', async () => {
     const set = vi.fn(async () => undefined)
     const loader = new RouteLoader(API, { store: { get: async () => undefined, set } })
-    await loader.updateRouteTags(42, { name: 'B' })
+    await loader.saveElements([loaded(42, { name: 'B' })], [42])
     expect(set).not.toHaveBeenCalled()
   })
 })

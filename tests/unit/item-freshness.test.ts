@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { RouteLoader, type LoaderOptions } from '@/core/data/route-loader'
 import { MemoryStore } from '@/core/data/store'
 import { tileBox, type BoundingBox } from '@/core/data/tiles'
-import { applyEdit, discardRelation, emptyDrafts, pendingChanges } from '@/core/osm/drafts'
-import { uploadRelationEdits, ConflictError } from '@/core/osm/upload'
+import { routeElement } from '@/core/data/route'
+import { applyEdit, discard, emptyDrafts, pendingChanges } from '@/core/osm/drafts'
+import type { OsmRelation } from '@/core/osm/model'
+import { uploadEdits, ConflictError } from '@/core/osm/upload'
 
 const API = 'https://osm.test'
 const BLUE = { route: 'subway', ref: '1', colour: '#0000ff' }
@@ -23,6 +25,8 @@ const TRACK = [
   { type: 'way', id: 10, nodes: [1, 2] },
 ]
 const members = [{ type: 'way', ref: 10, role: '' }]
+/** Route 7 as an upload saved it. */
+const saved = (tags: Record<string, string>, version: number): OsmRelation => ({ type: 'relation', id: 7, version, tags, members: [{ type: 'way', ref: 10, role: '' }] })
 
 /**
  * A fake OSM server. `served` is what the read endpoints answer, which may lag behind `current`, the copy
@@ -70,7 +74,7 @@ describe('a route after an upload', () => {
     const loader = loaderFor(osm.fetchFn, new MemoryStore(100))
     expect(colourOf(await loader.fresh(7, signal()))).toBe('#0000ff')
 
-    await loader.updateRouteTags(7, CYAN, 2)
+    await loader.saveElements([saved(CYAN, 2)], [7])
     // The API still answers the old copy, as a cache in front of it can.
     expect(colourOf(await loader.route(7, signal()))).toBe('#005cb9')
     expect((await loader.route(7, signal())).version).toBe(2)
@@ -79,7 +83,7 @@ describe('a route after an upload', () => {
   it('uses a copy from the server when it is newer than the upload', async () => {
     const osm = fakeOsm({ tags: BLUE, version: 1 })
     const loader = loaderFor(osm.fetchFn, new MemoryStore(100))
-    await loader.updateRouteTags(7, CYAN, 2)
+    await loader.saveElements([saved(CYAN, 2)], [7])
     // Someone else changed the route after the upload.
     osm.served.tags = GREEN
     osm.served.version = 3
@@ -90,7 +94,7 @@ describe('a route after an upload', () => {
     const osm = fakeOsm({ tags: BLUE, version: 1 })
     const loader = loaderFor(osm.fetchFn, new MemoryStore(100))
     const pending = loader.fresh(7, signal())
-    await loader.updateRouteTags(7, CYAN, 2)
+    await loader.saveElements([saved(CYAN, 2)], [7])
     expect(colourOf(await pending)).toBe('#005cb9')
   })
 
@@ -100,7 +104,7 @@ describe('a route after an upload', () => {
     const first = loaderFor(osm.fetchFn, store)
     expect(colourOf((await first.load(TILE, signal())).routes[0])).toBe('#0000ff')
 
-    await first.updateRouteTags(7, CYAN, 2)
+    await first.saveElements([saved(CYAN, 2)], [7])
     // A new page load: a new loader on the same store, and the API still lagging behind.
     osm.served.tags = BLUE
     osm.served.version = 1
@@ -129,18 +133,18 @@ describe('editing the same route again after an upload', () => {
     // First edit: blue to #005cb9, starting from what the editor showed.
     const first = loaderFor(osm.fetchFn, store)
     const shown = await first.fresh(7, signal())
-    let drafts = applyEdit(emptyDrafts(), 7, shown.tags, CYAN, null, 'VLT Linha 1')
+    let drafts = applyEdit(emptyDrafts(), routeElement(shown), { ...routeElement(shown), tags: CYAN }, null, 'VLT Linha 1')
     const [change] = pendingChanges(drafts)
-    const outcome = await uploadRelationEdits(API, 'token', {
-      edits: [{ relationId: 7, baseTags: change.base, tags: change.tags }],
+    const outcome = await uploadEdits(API, 'token', {
+      edits: [{ base: change.base, element: change.element }],
       comment: 'colour',
       source: '',
       createdBy: 'test',
       host: '',
     }, osm.fetchFn)
-    expect(outcome.versions[7]).toBe(2)
-    await first.updateRouteTags(7, change.tags, outcome.versions[7])
-    drafts = discardRelation(drafts, 7)
+    expect(outcome.versions.r7).toBe(2)
+    await first.saveElements(outcome.saved, [7])
+    drafts = discard(drafts, 'r7')
 
     // The page is reloaded while the API still answers the old copy.
     osm.served.tags = BLUE
@@ -150,12 +154,12 @@ describe('editing the same route again after an upload', () => {
     expect(colourOf(afterReload)).toBe('#005cb9')
 
     // Second edit: to green, starting from the colour now shown. The upload must not report a conflict.
-    drafts = applyEdit(drafts, 7, afterReload.tags, GREEN, null, 'VLT Linha 1')
+    drafts = applyEdit(drafts, routeElement(afterReload), { ...routeElement(afterReload), tags: GREEN }, null, 'VLT Linha 1')
     const [second] = pendingChanges(drafts)
-    expect(second.base.colour).toBe('#005cb9')
+    expect(second.base.tags.colour).toBe('#005cb9')
     await expect(
-      uploadRelationEdits(API, 'token', { edits: [{ relationId: 7, baseTags: second.base, tags: second.tags }], comment: 'colour again', source: '', createdBy: 'test', host: '' }, osm.fetchFn),
-    ).resolves.toMatchObject({ versions: { 7: 3 } })
+      uploadEdits(API, 'token', { edits: [{ base: second.base, element: second.element }], comment: 'colour again', source: '', createdBy: 'test', host: '' }, osm.fetchFn),
+    ).resolves.toMatchObject({ versions: { r7: 3 } })
     expect(osm.uploads[1]).toContain('v="#00aa00"')
   })
 
@@ -163,13 +167,13 @@ describe('editing the same route again after an upload', () => {
     const osm = fakeOsm({ tags: BLUE, version: 1 })
     const loader = loaderFor(osm.fetchFn, new MemoryStore(100))
     const shown = await loader.fresh(7, signal())
-    const drafts = applyEdit(emptyDrafts(), 7, shown.tags, CYAN, null, 'VLT Linha 1')
+    const drafts = applyEdit(emptyDrafts(), routeElement(shown), { ...routeElement(shown), tags: CYAN }, null, 'VLT Linha 1')
     const [change] = pendingChanges(drafts)
     // Someone else set the colour on the server meanwhile.
     osm.current.tags = GREEN
     osm.current.version = 2
     await expect(
-      uploadRelationEdits(API, 'token', { edits: [{ relationId: 7, baseTags: change.base, tags: change.tags }], comment: 'x', source: '', createdBy: 'test', host: '' }, osm.fetchFn),
+      uploadEdits(API, 'token', { edits: [{ base: change.base, element: change.element }], comment: 'x', source: '', createdBy: 'test', host: '' }, osm.fetchFn),
     ).rejects.toBeInstanceOf(ConflictError)
   })
 })

@@ -42,14 +42,12 @@ describe('RouteLoader.cached', () => {
     expect(calls).toEqual([])
   })
 
-  it('refetches a saved route that predates platforms', async () => {
+  it('fetches again a saved route it cannot read', async () => {
     const store = new MemoryStore(300)
     await new RouteLoader('https://osm.test', { store, fetchFn: okFetch }).load(BOX, new AbortController().signal)
-    // Make the saved routes look like the ones kept before platforms were read.
+    // Make the saved routes look like the drawn routes older versions kept, instead of the OSM objects.
     for (const [key, entry] of await store.scan('route/')) {
-      const older = { ...(entry.value as object) } as Record<string, unknown>
-      delete older.platforms
-      await store.set(key, { ...entry, value: older })
+      await store.set(key, { ...entry, value: { id: 7, tags: {}, lines: [] } })
     }
     const calls: string[] = []
     const fetchFn = async (url: string) => {

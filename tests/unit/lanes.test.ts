@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { linesToGeoJSON, type RouteSource } from '@/core/data/geojson'
+import { linesToGeoJSON } from '@/core/data/geojson'
+import { type RouteSource } from '@/core/data/route'
 import { OFFSET_STEP, profileParts, smoothOffsets } from '@/core/data/lanes'
 import { LANE_SPACING } from '@/core/data/parallel'
 

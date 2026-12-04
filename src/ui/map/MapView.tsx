@@ -5,21 +5,9 @@ import { Button } from '@/ui/components/ui/button'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { config } from '@/core/config'
 import { resolveColour } from '@/core/data/colour'
-import {
-  lineColourTag,
-  linesToGeoJSON,
-  platformAreasToGeoJSON,
-  platformsToGeoJSON,
-  RouteChangeTracker,
-  sharedStationsToGeoJSON,
-  routesToGeoJSON,
-  unsharedRoutes,
-  stopsToGeoJSON,
-  type PointCollection,
-  type RouteCollection,
-  type OverviewCollection,
-  type RouteSource,
-} from '@/core/data/geojson'
+import { lineColourTag, linesToGeoJSON, platformAreasToGeoJSON, platformsToGeoJSON, RouteChangeTracker, sharedStationsToGeoJSON, routesToGeoJSON, unsharedRoutes, stopsToGeoJSON, type PointCollection, type RouteCollection, type OverviewCollection } from '@/core/data/geojson'
+import { deriveRoute, recordElement, routeHolds, withPending, withReplaced, type RouteSource } from '@/core/data/route'
+import { keyOf, type OsmElement, type RefKey } from '@/core/osm/model'
 import { IndexedDbStore } from '@/core/data/idb-store'
 import { groupLines, lineKey, routesInView } from '@/core/data/lines'
 import { revalidateLogos } from '@/core/data/logos'
@@ -206,8 +194,10 @@ interface MapViewProps {
   setVisible: Dispatch<SetStateAction<RouteSource[]>>
   /** Set by the map to reload the visible area. The panel calls it from its own button. */
   reloadRef: { current: () => void }
-  /** Shows the tags of a route on the map and in the lists. With `persist`, they also go to the cached copy (after an upload). */
-  cacheRef: { current: (id: number, tags: Record<string, string>, persist: boolean, version?: number) => Promise<void> }
+  /** Set by the map: shows the routes that hold an object again, with its pending edits. */
+  redrawRef: { current: (key: RefKey) => void }
+  /** Set by the map: records the objects an upload saved, on the map and in the saved copies. */
+  savedRef: { current: (elements: OsmElement[]) => Promise<void> }
   /** Set by the map: fetches one route from the OSM API again, so its tags are current. Pending edits stay on top. */
   refreshItemRef: { current: (id: number) => void }
   /** Set by the map to fetch the selected line again from the OSM API, with its route_master and routes. */
@@ -236,7 +226,8 @@ export function MapView({
   setHoveredLine,
   setVisible,
   reloadRef,
-  cacheRef,
+  redrawRef,
+  savedRef,
   refreshItemRef,
   reloadLineRef,
   draftRef,
@@ -291,21 +282,21 @@ export function MapView({
     // Each new view cancels the request still in flight, so only the latest view can update the map.
     let controller: AbortController | undefined
     const drawn = new RouteChangeTracker()
+    // The routes as shown, with pending edits, and the server's copies they come from.
     const seen = new Map<number, RouteSource>()
-    // A route loaded from the server shows its pending edits. If the server's tags are not what the edits started from, the edits are dropped.
+    const server = new Map<number, RouteSource>()
+    const withDrafts = (route: RouteSource) => withPending(route, draftRef.current.keys(), draftRef.current.element)
+    // A route loaded from the server shows its pending edits. Edits of objects the server changed since are dropped.
     const adopt = (route: RouteSource): RouteSource => {
+      server.set(route.id, route)
       const view = draftRef.current
-      let adopted = route
-      if (!view.serverChanged(route.id, route.tags)) {
-        const pending = view.tags(route.id)
-        if (pending) adopted = { ...adopted, tags: pending }
+      if (route.raw) {
+        for (const key of view.keys()) {
+          const element = recordElement(route.raw, key)
+          if (element) view.serverChanged(element)
+        }
       }
-      const master = route.master
-      if (master && !view.serverChanged(master.id, master.tags)) {
-        const pending = view.tags(master.id)
-        if (pending) adopted = { ...adopted, master: { ...master, tags: pending } }
-      }
-      return adopted
+      return withDrafts(route)
     }
     // The routes last drawn, so the stations can move with their lanes when the zoom changes.
     let shownRoutes: RouteSource[] = []
@@ -483,23 +474,31 @@ export function MapView({
       setKnown([...seen.values()])
       redraw.current()
     }
-    cacheRef.current = (id, tags, persist, version) => {
-      const route = seen.get(id)
-      // The relation is a route, or the route_master of some of the routes loaded.
-      const ofMaster = [...seen.values()].filter((candidate) => candidate.master?.id === id)
-      if (route) seen.set(id, { ...route, tags })
-      for (const candidate of ofMaster) {
-        const current = seen.get(candidate.id) ?? candidate
-        if (current.master) seen.set(candidate.id, { ...current, master: { ...current.master, tags } })
+    const redrawSeen = () => {
+      setKnown([...seen.values()])
+      const routes = [...seen.values()]
+      const next = drawn.next(routes.filter(shownMode))
+      if (next) show(routes, next)
+    }
+    redrawRef.current = (key) => {
+      const touched = [...server.values()].filter((route) => routeHolds(route, key))
+      for (const route of touched) seen.set(route.id, withDrafts(route))
+      if (touched.length > 0) redrawSeen()
+    }
+    savedRef.current = (elements) => {
+      const replacements = new Map(elements.map((element) => [keyOf(element), element]))
+      const ids: number[] = []
+      for (const route of server.values()) {
+        if (!route.raw) continue
+        const record = withReplaced(route.raw, replacements)
+        if (record === route.raw) continue
+        ids.push(route.id)
+        const updated = deriveRoute(record)
+        server.set(route.id, updated)
+        seen.set(route.id, withDrafts(updated))
       }
-      if (route || ofMaster.length > 0) {
-        setKnown([...seen.values()])
-        const routes = [...seen.values()]
-        const next = drawn.next(routes.filter(shownMode))
-        if (next) show(routes, next)
-      }
-      if (!persist) return Promise.resolve()
-      return Promise.all([route ? loader.updateRouteTags(id, tags, version) : undefined, ...ofMaster.map((candidate) => loader.updateMasterTags(candidate.id, tags))]).then(() => undefined)
+      if (ids.length > 0) redrawSeen()
+      return loader.saveElements(elements, ids)
     }
     viewRef.current = () => {
       const centre = map.getCenter()
@@ -858,7 +857,7 @@ export function MapView({
       marker?.remove()
       map.remove()
     }
-  }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef, cacheRef, refreshItemRef, reloadLineRef, draftRef, viewRef, setModesOnMap, setLoading])
+  }, [setKnown, setSelectedId, setHoveredLine, setVisible, reloadRef, redrawRef, savedRef, refreshItemRef, reloadLineRef, draftRef, viewRef, setModesOnMap, setLoading])
 
   // The entrances of the selected station are drawn as icons, from the zoom where stops are drawn.
   useEffect(() => {

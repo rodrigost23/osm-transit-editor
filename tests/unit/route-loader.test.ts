@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { describeError, relationRoute, RouteLoader, railRouteIds } from '@/core/data/route-loader'
-import { parseOsmJson } from '@/core/data/osm-json'
+import { describeError, RouteLoader, railRouteIds } from '@/core/data/route-loader'
+import { relationRoute } from '@/core/data/route'
+import { parseOsmJson } from '@/core/osm/osm-json'
 import { LayeredStore, MemoryStore, type Store } from '@/core/data/store'
 import { tileBox } from '@/core/data/tiles'
 

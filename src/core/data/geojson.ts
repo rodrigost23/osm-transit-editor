@@ -2,95 +2,8 @@ import { resolveColour } from './colour'
 import { groupLines, lineKey } from './lines'
 import { profileParts, smoothOffsets } from './lanes'
 import { laneProfiles, type Run } from './parallel'
-
-/** A station or platform of a route, as one point. */
-export interface Stop {
-  /** Same key for the same stop on every route that serves it: "n" + node id, or "w" + way id. */
-  key: string
-  name: string
-  lat: number
-  lon: number
-  /** The OSM member role of the stop node, such as stop or stop_entry_only. Missing in older data. */
-  role?: string
-}
-
-/** A platform of a route: a way or node with the platform role, with its outline when it is a way. */
-export interface Platform {
-  /** "w" + way id, or "n" + node id. */
-  key: string
-  name: string
-  ref: string
-  lat: number
-  lon: number
-  /** The outline of a platform way as [lon, lat] pairs. Missing for a platform node. */
-  outline?: [number, number][]
-}
-
-/** The OSM route_master relation a route belongs to: its id and all its tags. */
-export interface RouteMaster {
-  id: number
-  tags: Record<string, string>
-}
-
-/** A node or way member of a route relation, in the order the relation lists them. */
-export interface RouteMember {
-  type: 'node' | 'way'
-  ref: number
-  role: string
-  /** The public_transport tag of the member object. Missing when the object was not loaded. */
-  publicTransport?: string
-  /** For a way: its node ids in order. Empty when the way was not loaded. Missing in data saved by older versions. */
-  nodes?: number[]
-}
-
-/** A rail route, with its full line geometry as [lon, lat] pairs. */
-export interface RouteSource {
-  id: number
-  tags: Record<string, string>
-  lines: [number, number][][]
-  /** The way of each line, in the same order as lines. Missing in data saved by older versions. */
-  ways?: number[]
-  /** Stations listed in the relation. Missing in data saved by older versions. */
-  stops?: Stop[]
-  /** Platforms listed in the relation. Missing in data saved by older versions. */
-  platforms?: Platform[]
-  /** The route_master the route is a member of. Null when it has none (an orphan route). Missing when not checked. */
-  master?: RouteMaster | null
-  /** The version of the relation on the server. Missing in data saved by older versions. */
-  version?: number
-  /** The node and way members, in relation order. Missing in data saved by older versions. */
-  members?: RouteMember[]
-  /** The station areas (public_transport=stop_area) that hold a stop or platform of the route. Missing when not checked. */
-  stopAreas?: StopArea[]
-}
-
-/** A member of a station area: a stop or platform node or way, with its role in the area. */
-export interface StopAreaMember {
-  /** "n" + node id, or "w" + way id, as the keys of stops and platforms. */
-  key: string
-  role: string
-  /** The name tag of the member. Empty when it has none. Missing in data saved by older versions. */
-  name?: string
-  /** What the member is, from its tags, such as Platform or Stop position. Missing in data saved by older versions. */
-  kind?: string
-  /** Where the member is: the node, or the middle of the way. Missing in data saved by older versions. */
-  lat?: number
-  lon?: number
-  /** The outline of a way member as [lon, lat] pairs. Missing for a node. */
-  outline?: [number, number][]
-}
-
-/** A public_transport=stop_area relation: the stops and platforms that make one station. */
-export interface StopArea {
-  id: number
-  name: string
-  members: StopAreaMember[]
-}
-
-/** The station area that holds a stop or platform, or undefined when none does. */
-export function stopAreaOf(route: RouteSource, key: string): StopArea | undefined {
-  return route.stopAreas?.find((area) => area.members.some((member) => member.key === key))
-}
+import { metresBetween } from '@/core/osm/geometry'
+import { stopAreaOf, type Platform, type RouteSource, type Stop } from './route'
 
 export interface PointFeature {
   type: 'Feature'
@@ -653,13 +566,6 @@ export interface LineFeature {
 export interface LineFeatureCollection {
   type: 'FeatureCollection'
   features: LineFeature[]
-}
-
-/** Metres between two [lon, lat] points, on a flat approximation that is good at station scale. */
-function metresBetween(a: [number, number], b: [number, number]): number {
-  const dy = (b[1] - a[1]) * 110_574
-  const dx = (b[0] - a[0]) * 111_320 * Math.cos((a[1] * Math.PI) / 180)
-  return Math.hypot(dx, dy)
 }
 
 /** The platforms of a route that belong to a stop's station: those standing within STATION_RADIUS_METRES of the stop. */

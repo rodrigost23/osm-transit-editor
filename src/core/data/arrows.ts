@@ -1,5 +1,5 @@
 import { resolveColour } from './colour'
-import type { RouteSource } from './geojson'
+import type { RouteSource } from './route'
 
 type Point = [number, number]
 

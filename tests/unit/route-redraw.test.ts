@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { RouteChangeTracker, type RouteSource } from '@/core/data/geojson'
+import { RouteChangeTracker } from '@/core/data/geojson'
+import { type RouteSource } from '@/core/data/route'
 
 const route = (tags: Record<string, string>): RouteSource => ({ id: 1, tags, lines: [[[0, 0], [1, 1]]] })
 

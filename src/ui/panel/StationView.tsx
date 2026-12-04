@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { CircleDot, DoorOpen, LogIn, LogOut } from 'lucide-react'
-import { entranceUse, lineColourTag, stopAreaOf, type Platform, type RouteSource, type Stop, type StationDetails, type StopAreaMember } from '@/core/data/geojson'
+import { entranceUse, lineColourTag, type StationDetails } from '@/core/data/geojson'
+import { stopAreaOf, type Platform, type RouteSource, type Stop, type StopAreaMember } from '@/core/data/route'
 import { resolveColour } from '@/core/data/colour'
 import { directionLabel, displayStopName } from '@/ui/format'
 import { cn } from '@/lib/utils'

@@ -1,4 +1,4 @@
-import type { RouteSource, Stop } from '@/core/data/geojson'
+import type { RouteSource, Stop } from '@/core/data/route'
 import { displayStopName } from '@/ui/format'
 
 /** The first and last named stations of a route, or null when it has fewer than two. */

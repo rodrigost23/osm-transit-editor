@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { resolveColour } from '@/core/data/colour'
 import { isColourKey, joinTags, missingRequired, splitTags, withAutoTags, type FieldSet, type RouteField } from '@/core/osm/route-fields'
+import type { OsmElement } from '@/core/osm/model'
 import { checkTags, entriesToTags, type TagEntry } from '@/core/osm/tags'
 import { Button } from '@/ui/components/ui/button'
 import { inputClass } from '@/ui/components/ui/input'
@@ -44,20 +45,21 @@ export interface TagsFormProps {
   suggestions?: Record<string, string[]>
   /** The tags on the server when this relation was first edited. Fields that differ are marked as changed. */
   base?: Record<string, string>
-  id: number
-  tags: Record<string, string>
+  /** The object whose tags are edited, as shown now. */
+  element: OsmElement
   set: FieldSet
   loggedIn: boolean
   /** Added to the edit's name in the list of edits. */
   label: string
-  /** Applies the tags to the relation as an edit. The same coalesce key joins consecutive edits into one undo step. */
-  onEdit: (relationId: number, current: Record<string, string>, tags: Record<string, string>, coalesce: string | null, name: string) => void
+  /** Applies the edited copy of the object as an edit. The same coalesce key joins consecutive edits into one undo step. */
+  onEdit: (current: OsmElement, after: OsmElement, coalesce: string | null, name: string) => void
 }
 
 /** The tags in a fixed order, so equal tags compare equal as text. */
 const canon = (tags: Record<string, string>) => JSON.stringify(Object.entries(tags).sort(([a], [b]) => a.localeCompare(b)))
 
-export function TagsForm({ id, tags: current, base, set, loggedIn, label, onEdit, suggestions = {} }: TagsFormProps) {
+export function TagsForm({ element, base, set, loggedIn, label, onEdit, suggestions = {} }: TagsFormProps) {
+  const { id, tags: current } = element
   const [fields, setFields] = useState(() => splitTags(current, set).fields)
   const [rows, setRows] = useState<Row[]>(() => extraRows(splitTags(current, set).extra))
   const [syncedId, setSyncedId] = useState(id)
@@ -85,7 +87,7 @@ export function TagsForm({ id, tags: current, base, set, loggedIn, label, onEdit
     const next = withAutoTags(entriesToTags(nextEntries), set)
     // Tags the line already has change nothing, so the form keeps what was typed.
     if (canon(next) !== canon(current)) setApplied(canon(next))
-    onEdit(id, current, next, coalesce, `${next.name || next.ref || `Relation ${id}`}${label}`)
+    onEdit(element, { ...element, tags: next }, coalesce, `${next.name || next.ref || `Relation ${id}`}${label}`)
   }
 
   const setField = (key: string, value: string) => change({ ...fields, [key]: value }, rows, key)

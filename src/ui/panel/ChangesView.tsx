@@ -1,4 +1,5 @@
 import type { PendingChange } from '@/core/osm/drafts'
+import type { OsmRef, RefKey } from '@/core/osm/model'
 import { Button } from '@/ui/components/ui/button'
 import { DiffList } from '@/ui/edits/UploadDialog'
 import { PanelShell } from './PanelShell'
@@ -9,8 +10,8 @@ export interface ChangesViewProps {
   pending: PendingChange[]
   onBack: () => void
   /** Opens a pending edit's line on the map. */
-  onGoTo: (relationId: number) => void
-  onRevert: (relationId: number) => void
+  onGoTo: (ref: OsmRef) => void
+  onRevert: (key: RefKey) => void
   onRevertAll: () => void
   onReview: () => void
 }
@@ -36,17 +37,17 @@ export function ChangesView({ pending, onBack, onGoTo, onRevert, onRevertAll, on
       <PanelBody flush>
         <ul className="divide-y divide-border-subtle">
           {pending.map((change) => (
-            <li key={change.relationId} className="space-y-1 px-4 py-2">
+            <li key={change.key} className="space-y-1 px-4 py-2">
               <div className="flex items-center justify-between gap-2">
                 <p className="min-w-0 text-[13px] font-semibold">
                   <span className="truncate">{change.name}</span>{' '}
-                  <span className="ui-code font-normal whitespace-nowrap text-ink-subtle">relation {change.relationId}</span>
+                  <span className="ui-code font-normal whitespace-nowrap text-ink-subtle">{change.ref.type} {change.ref.id}</span>
                 </p>
                 <div className="flex shrink-0 gap-1">
-                  <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => onGoTo(change.relationId)}>
+                  <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => onGoTo(change.ref)}>
                     Go to
                   </Button>
-                  <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => onRevert(change.relationId)}>
+                  <Button variant="ghost" size="sm" className="h-6 px-2" onClick={() => onRevert(change.key)}>
                     Revert
                   </Button>
                 </div>

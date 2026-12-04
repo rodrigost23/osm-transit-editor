@@ -21,6 +21,7 @@ describe('osmChangeXml', () => {
     const xml = osmChangeXml(
       [
         {
+          type: 'relation',
           id: 42,
           version: 7,
           changeset: 99,
@@ -30,7 +31,7 @@ describe('osmChangeXml', () => {
           ],
           tags: { name: 'Linha "1"' },
         },
-        { id: 43, version: 2, changeset: 99, members: [], tags: { ref: '2' } },
+        { type: 'relation', id: 43, version: 2, changeset: 99, members: [], tags: { ref: '2' } },
       ],
       'OSM Transit Editor/0.1.0',
     )
@@ -41,5 +42,18 @@ describe('osmChangeXml', () => {
     expect(xml.indexOf('ref="3"')).toBeLessThan(xml.indexOf('ref="1"'))
     expect(xml).toContain('<member type="node" ref="1" role="stop"/>')
     expect(xml).toContain('<tag k="name" v="Linha &quot;1&quot;"/>')
+  })
+
+  it('writes a way with its nodes and a node with its position', () => {
+    const xml = osmChangeXml(
+      [
+        { type: 'way', id: 5, version: 3, changeset: 99, nodes: [1, 2], tags: { railway: 'subway' } },
+        { type: 'node', id: 1, version: 1, changeset: 99, lat: -22.9, lon: -43.2, tags: {} },
+      ],
+      'Editor',
+    )
+    expect(xml).toContain('<way id="5" version="3" changeset="99">')
+    expect(xml).toContain('<nd ref="1"/>')
+    expect(xml).toContain('<node id="1" version="1" changeset="99" lat="-22.9" lon="-43.2"/>')
   })
 })

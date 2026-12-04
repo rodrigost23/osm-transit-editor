@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { routeMasterOf } from '@/core/data/route-loader'
-import { parseOsmJson } from '@/core/data/osm-json'
+import { routeMasterOf } from '@/core/data/route'
+import { parseOsmJson } from '@/core/osm/osm-json'
 
 const parents = (elements: unknown[]) => parseOsmJson(JSON.stringify({ elements }))
 
@@ -10,7 +10,7 @@ describe('routeMasterOf', () => {
       { type: 'relation', id: 7, tags: { type: 'multipolygon' }, members: [] },
       { type: 'relation', id: 50, tags: { type: 'route_master', ref: '1', name: 'Linha 1' }, members: [] },
     ])
-    expect(routeMasterOf(data)).toEqual({ id: 50, tags: { type: 'route_master', ref: '1', name: 'Linha 1' } })
+    expect(routeMasterOf(data)).toEqual({ type: 'relation', id: 50, tags: { type: 'route_master', ref: '1', name: 'Linha 1' }, members: [] })
   })
 
   it('returns null for an orphan route with no route_master parent', () => {

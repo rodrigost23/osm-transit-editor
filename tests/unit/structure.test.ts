@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { RouteMember, RouteSource } from '@/core/data/geojson'
+import type { RouteMember, RouteSource } from '@/core/data/route'
 import { checkStructure as checkIssues } from '@/core/osm/structure'
 
 const checkStructure = (route: RouteSource) => {

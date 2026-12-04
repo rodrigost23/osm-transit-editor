@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { unsharedRoutes, type RouteSource } from '@/core/data/geojson'
+import { unsharedRoutes } from '@/core/data/geojson'
+import { type RouteSource } from '@/core/data/route'
 
 function route(id: number, colour: string, ways: number[]): RouteSource {
   return {

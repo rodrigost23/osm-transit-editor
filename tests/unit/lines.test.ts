@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { groupLines, lineColour, lineHeader, lineName, lineVariants, routeCentre, routesInView } from '@/core/data/lines'
-import type { RouteSource } from '@/core/data/geojson'
+import type { RouteSource } from '@/core/data/route'
 
 const route = (id: number, tags: Record<string, string>): RouteSource => ({ id, tags, lines: [] })
 

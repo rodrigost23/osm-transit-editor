@@ -1,5 +1,5 @@
 import { resolveColour } from './colour'
-import type { RouteSource } from './geojson'
+import type { RouteSource } from './route'
 
 /** A line's display name: its name tag, then its ref. */
 export function lineName(route: RouteSource): string {

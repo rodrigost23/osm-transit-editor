@@ -1,4 +1,6 @@
-import { stationDetails, stopAreaOf, type RouteSource, type Stop } from '@/core/data/geojson'
+import { stationDetails } from '@/core/data/geojson'
+import { parseRefKey } from '@/core/osm/model'
+import { stopAreaOf, type RouteSource, type Stop } from '@/core/data/route'
 import { displayStopName } from '@/ui/format'
 import { cn } from '@/lib/utils'
 import { PanelMessage } from '../PanelMessage'
@@ -21,7 +23,7 @@ export function StationsSection({ stops, variants, current, onChooseStop }: Stat
       {stops.length === 0 && <PanelMessage>No stations loaded for this direction.</PanelMessage>}
       <ol className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {stops.map((stop, index) => {
-          const kind = stop.key.startsWith('w') ? 'way' : 'node'
+          const ref = parseRefKey(stop.key)
           const details = stationDetails(variants, current, stop)
           const platformCount = details.platforms.length
           const area = stopAreaOf(current, stop.key)
@@ -39,7 +41,7 @@ export function StationsSection({ stops, variants, current, onChooseStop }: Stat
                   </span>
                   {area?.name && <span className="block truncate text-[11px] text-ink-muted">{area.name}</span>}
                   <span className="ui-code block truncate text-ink-subtle">
-                    {kind} {stop.key.slice(1)}
+                    {ref?.type} {ref?.id}
                     {stop.role && stop.role !== 'stop' ? ` · ${stop.role}` : ''}
                   </span>
                   <span className="mt-0.5 flex flex-wrap gap-1.5 text-[11px] leading-4">

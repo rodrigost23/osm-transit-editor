@@ -1,21 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import {
-  contrastText,
-  linesToGeoJSON,
-  modeLabel,
-  platformsOfStop,
-  platformAreasToGeoJSON,
-  platformsToGeoJSON,
-  stationEntrancesToGeoJSON,
-  stationExtent,
-  stationDetails,
-  sharedStationsToGeoJSON,
-  stationClusters,
-  stopsToGeoJSON,
-  type RouteSource,
-} from '@/core/data/geojson'
-import { parseOsmJson } from '@/core/data/osm-json'
-import { relationRoute } from '@/core/data/route-loader'
+import { contrastText, linesToGeoJSON, modeLabel, platformsOfStop, platformAreasToGeoJSON, platformsToGeoJSON, stationEntrancesToGeoJSON, stationExtent, stationDetails, sharedStationsToGeoJSON, stationClusters, stopsToGeoJSON } from '@/core/data/geojson'
+import { type RouteSource } from '@/core/data/route'
+import { parseOsmJson } from '@/core/osm/osm-json'
+import { relationRoute } from '@/core/data/route'
 
 const stop = { key: 'n1', name: 'Carioca', lat: -22.9, lon: -43.18 }
 

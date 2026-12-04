@@ -1,4 +1,5 @@
-// XML bodies for the OSM API 0.6 write calls: the changeset and the modified relation.
+// XML bodies for the OSM API 0.6 write calls: the changeset and the modified objects.
+import type { OsmElement } from './model'
 
 export function escapeXml(text: string): string {
   return text
@@ -23,38 +24,29 @@ export function changesetXml(tags: Record<string, string>): string {
   return ['<?xml version="1.0" encoding="UTF-8"?>', '<osm version="0.6">', '  <changeset>', ...tagLines(tags, '    '), '  </changeset>', '</osm>'].join('\n')
 }
 
-export interface RelationMember {
-  type: string
-  ref: number
-  role: string
+/** An object to write: its content, the version fetched just before the upload, and the changeset. */
+export type ElementBody = OsmElement & { version: number; changeset: number }
+
+function elementXml(element: ElementBody): string[] {
+  const head = `    <${element.type} id="${element.id}" version="${element.version}" changeset="${element.changeset}"`
+  const tags = tagLines(element.tags, '      ')
+  if (element.type === 'node') {
+    return tags.length === 0 ? [`${head} lat="${element.lat}" lon="${element.lon}"/>`] : [`${head} lat="${element.lat}" lon="${element.lon}">`, ...tags, '    </node>']
+  }
+  const children =
+    element.type === 'way'
+      ? element.nodes.map((ref) => `      <nd ref="${ref}"/>`)
+      : element.members.map((member) => `      <member type="${escapeXml(member.type)}" ref="${member.ref}" role="${escapeXml(member.role)}"/>`)
+  return [`${head}>`, ...children, ...tags, `    </${element.type}>`]
 }
 
-export interface RelationBody {
-  id: number
-  /** The version fetched just before the upload. */
-  version: number
-  changeset: number
-  /** Members exactly as fetched, in their order. */
-  members: RelationMember[]
-  tags: Record<string, string>
-}
-
-function relationElement(relation: RelationBody): string[] {
-  return [
-    `    <relation id="${relation.id}" version="${relation.version}" changeset="${relation.changeset}">`,
-    ...relation.members.map((member) => `      <member type="${escapeXml(member.type)}" ref="${member.ref}" role="${escapeXml(member.role)}"/>`),
-    ...tagLines(relation.tags, '      '),
-    '    </relation>',
-  ]
-}
-
-/** The body of POST /api/0.6/changeset/{id}/upload: every relation is modified, with its members written back unchanged. */
-export function osmChangeXml(relations: RelationBody[], generator: string): string {
+/** The body of POST /api/0.6/changeset/{id}/upload: every object is modified, written whole (members, nodes and position included). */
+export function osmChangeXml(elements: ElementBody[], generator: string): string {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<osmChange version="0.6" generator="${escapeXml(generator)}">`,
     '  <modify>',
-    ...relations.flatMap(relationElement),
+    ...elements.flatMap(elementXml),
     '  </modify>',
     '</osmChange>',
   ].join('\n')

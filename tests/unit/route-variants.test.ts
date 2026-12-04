@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { RouteSource } from '@/core/data/geojson'
+import type { RouteSource } from '@/core/data/route'
 import { groupVariants, reverseVariant } from '@/ui/panel/line/variants'
 
 function route(id: number, from?: string, to?: string): RouteSource {

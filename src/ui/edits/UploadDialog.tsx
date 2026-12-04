@@ -2,8 +2,9 @@ import { useRef, useState } from 'react'
 import { config } from '@/core/config'
 import { loadToken } from '@/core/auth/storage'
 import type { PendingChange } from '@/core/osm/drafts'
+import type { OsmElement } from '@/core/osm/model'
 import { MAX_TAG_LENGTH, type TagDiff } from '@/core/osm/tags'
-import { changesetLinks, ConflictError, OsmWriteError, uploadRelationEdits, type ConflictDetails, type UploadResult } from '@/core/osm/upload'
+import { changesetLinks, ConflictError, OsmWriteError, uploadEdits, type ConflictDetails, type UploadResult } from '@/core/osm/upload'
 import { mergeFields, resolveTags } from '@/core/osm/merge'
 import { browserStorage } from '@/ui/auth/browser-storage'
 import { Button } from '@/ui/components/ui/button'
@@ -43,8 +44,8 @@ interface UploadDialogProps {
   /** Called once the changes are saved on OpenStreetMap. */
   onSaved: (changes: PendingChange[], result: UploadResult) => void
   onReload: () => void
-  /** Called with the tags to keep after the per-field choices, for the relation that conflicted. */
-  onResolve: (relationId: number, tags: Record<string, string>, server: Record<string, string>) => void
+  /** Called with the server's copy of the object that conflicted, and the tags to keep after the per-field choices. */
+  onResolve: (server: OsmElement, tags: Record<string, string>) => void
 }
 
 /** Counts the tag edits across the pending relations, for the dialog title. */
@@ -72,8 +73,8 @@ export function UploadDialog({ changes, onClose, onSaved, onReload, onResolve }:
     try {
       const token = loadToken(browserStorage('localStorage'))
       if (!token) throw new OsmWriteError(401, 'Your OpenStreetMap login expired. Your edits are still here. Log in again (top right), then upload.')
-      const outcome = await uploadRelationEdits(config.osmApiUrl, token, {
-        edits: changes.map((change) => ({ relationId: change.relationId, baseTags: change.base, tags: change.tags })),
+      const outcome = await uploadEdits(config.osmApiUrl, token, {
+        edits: changes.map((change) => ({ base: change.base, element: change.element })),
         comment,
         source,
         createdBy: EDITOR_LABEL,
@@ -93,12 +94,12 @@ export function UploadDialog({ changes, onClose, onSaved, onReload, onResolve }:
   }
 
   const canUpload = !running && comment.trim() !== '' && result === null
-  const fields = conflictInfo ? mergeFields(conflictInfo.base, conflictInfo.mine, conflictInfo.server) : []
+  const fields = conflictInfo ? mergeFields(conflictInfo.base.tags, conflictInfo.mine.tags, conflictInfo.server.tags) : []
   const conflicts = fields.filter((field) => field.kind === 'conflict')
   const automatic = fields.filter((field) => field.kind === 'mine' || field.kind === 'theirs')
   const resolve = () => {
     if (!conflictInfo) return
-    onResolve(conflictInfo.relationId, resolveTags(fields, choices), conflictInfo.server)
+    onResolve(conflictInfo.server, resolveTags(fields, choices))
     setConflictInfo(null)
     setChoices({})
     setConflict(false)
@@ -136,9 +137,9 @@ export function UploadDialog({ changes, onClose, onSaved, onReload, onResolve }:
             <>
               <div className="max-h-48 space-y-2 overflow-y-auto">
                 {changes.map((change) => (
-                  <div key={change.relationId}>
+                  <div key={change.key}>
                     <p className="font-semibold">
-                      {change.name} <span className="ui-code font-normal text-ink-subtle">relation {change.relationId}</span>
+                      {change.name} <span className="ui-code font-normal text-ink-subtle">{change.ref.type} {change.ref.id}</span>
                     </p>
                     <DiffList diff={change.diff} />
                   </div>
@@ -179,7 +180,7 @@ export function UploadDialog({ changes, onClose, onSaved, onReload, onResolve }:
             )}
             {conflictInfo && (
               <div className="space-y-3 rounded-lg border border-border p-3">
-                <p className="font-semibold">Conflict in relation {conflictInfo.relationId}</p>
+                <p className="font-semibold">Conflict in {conflictInfo.server.type} {conflictInfo.server.id}</p>
                 {conflicts.length === 0 && <p className="text-ink-muted">No field conflicts. Continue to keep your edits with the server's other changes.</p>}
                 {conflicts.map((field) => (
                   <fieldset key={field.key} className="space-y-1.5">

@@ -1,6 +1,7 @@
 // The selected line and station. Selecting a line also keeps the map view, the link and Back/Forward in step.
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react'
-import { stationDetails, stationExtent, type RouteSource, type Stop } from '@/core/data/geojson'
+import { stationDetails, stationExtent } from '@/core/data/geojson'
+import { type RouteSource, type Stop } from '@/core/data/route'
 import { lineVariants, routeCentre } from '@/core/data/lines'
 import { formatHash, parseSelection, type MapPosition, type Selection } from '@/core/map/position'
 import { viewToReturnTo } from '@/core/map/return-view'

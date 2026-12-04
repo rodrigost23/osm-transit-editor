@@ -1,4 +1,4 @@
-import type { RouteSource, Stop } from '@/core/data/geojson'
+import type { RouteSource, Stop } from '@/core/data/route'
 import { lineName } from '@/core/data/lines'
 
 /** The line's name without a trailing "(from → to)" part, which the direction labels show instead. */

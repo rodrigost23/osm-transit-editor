@@ -1,6 +1,7 @@
 import { isRailMode, RAIL_MODE_FILTER } from './modes'
-import { type Platform, type RouteMaster, type RouteMember, type RouteSource, type Stop, type StopArea } from './geojson'
-import { parseOsmJson, type OsmData, type OsmWay } from './osm-json'
+import { deriveRoute, recordElement, recordFromJson, recordToJson, relationRoute, routeMasterOf, withReplaced, type RouteRecord, type RouteSource } from './route'
+import { parseOsmJson, type OsmData } from '@/core/osm/osm-json'
+import { emptyData, keyOf, parseRefKey, type OsmElement, type RefKey } from '@/core/osm/model'
 import { areaOf, cellOf, intersects, segmentIndex, tilesIn, type Cell, type Segment } from './coverage'
 import { type Entry, type Store, MemoryStore } from './store'
 import { splitBox, tileBox, type BoundingBox, type Tile } from './tiles'
@@ -34,12 +35,13 @@ const MAX_COOLING_RETRIES = 2
 /** Saved routes and coverage may take this many bytes. The least recently used are removed beyond it. */
 export const DEFAULT_BUDGET_BYTES = 40 * 1024 * 1024
 // Format of the saved data. Version 1 (one entry per quarter of a tile) is read once, moved, and removed.
-// Version 3 stores the route_master of each route, so version 2 routes are fetched again.
 const FORMAT = 'v3'
 const INDEX_KEY = `index/${FORMAT}`
-const ROUTE_PREFIX = `route/${FORMAT}/`
 const CELL_PREFIX = `cell/${FORMAT}/`
-const LEGACY_ROUTE_PREFIX = 'route/v1/'
+// Routes are saved as the OSM objects they come from (a RouteRecord), so a change in how routes are drawn needs no new format.
+// Routes saved in an older format are removed once and fetched again when they are shown.
+const ROUTE_PREFIX = 'route/v4/'
+const OLD_ROUTE_PREFIXES = ['route/v1/', 'route/v2/', 'route/v3/']
 const LEGACY_TILE_PREFIX = 'v1/'
 const TILE_ZOOM = 14
 
@@ -108,6 +110,8 @@ interface Index {
   routes: Record<string, RouteMeta>
   cells: Record<string, CellMeta>
   migrated?: boolean
+  /** The route prefix the saved routes use. Routes under any other prefix are old and are removed once. */
+  routeFormat?: string
 }
 
 interface LoadedCell {
@@ -141,134 +145,11 @@ export function describeError(error: unknown): string {
   return String(error)
 }
 
-/** What the API says about a node or way member of a station area. */
-interface MemberObject {
-  tags: Record<string, string>
-  lat?: number
-  lon?: number
-  outline?: [number, number][]
-}
-
-/** The first tag of a member worth showing when nothing names what it is, as key=value. */
-function leadTag(tags: Record<string, string>): string | undefined {
-  for (const key of ['public_transport', 'railway', 'highway', 'amenity', 'building', 'barrier', 'entrance']) {
-    if (tags[key]) return `${key}=${tags[key]}`
-  }
-  return undefined
-}
-
-/**
- * What a station area member is, from its tags, in words the editor shows. Anything without a known meaning shows
- * its main tag, so the member is never just "Other".
- */
-function memberKind(tags: Record<string, string> | undefined): string {
-  if (!tags) return 'Unknown (not loaded)'
-  if (tags.public_transport === 'stop_position' || tags.highway === 'bus_stop') return 'Stop position'
-  if (tags.public_transport === 'platform' || tags.railway === 'platform' || tags.highway === 'platform') return 'Platform'
-  if (tags.railway === 'subway_entrance' || tags.railway === 'train_station_entrance' || tags.entrance) return 'Entrance'
-  if (tags.highway === 'elevator') return 'Elevator'
-  if (tags.highway === 'steps') return 'Stairs'
-  if (tags.highway === 'footway' || tags.highway === 'corridor' || tags.highway === 'pedestrian' || tags.highway === 'path') return 'Footway'
-  if (tags.barrier) return 'Barrier'
-  if (tags.railway === 'platform_edge') return 'Platform edge'
-  if (tags.railway === 'station' || tags.public_transport === 'station') return 'Station'
-  if (tags.amenity === 'ticket_validator' || tags.amenity === 'vending_machine' || tags.vending === 'public_transport_tickets') return 'Ticket machine'
-  if (tags.building) return 'Building'
-  const lead = leadTag(tags)
-  return lead ? `Unclassified (${lead})` : 'Unclassified (no tags)'
-}
-
 /** Rail relation ids (subway, light rail, tram, train and monorail) in a map response. */
 export function railRouteIds(data: OsmData): number[] {
   return [...data.relations]
     .filter(([, relation]) => isRailMode(relation.tags.route))
     .map(([id]) => id)
-}
-
-// Member roles that are the track itself. Platforms, stops and entrances have other roles.
-const TRACK_ROLES = new Set(['', 'forward', 'backward'])
-
-/** True for a way that is track. Platforms and areas drawn as ways are left out. */
-function isTrack(way: OsmWay): boolean {
-  const { railway, public_transport: publicTransport, highway, area } = way.tags
-  return railway !== 'platform' && publicTransport !== 'platform' && highway !== 'platform' && area !== 'yes'
-}
-
-/** Member roles of stop nodes. Station entrances are not stops and are not drawn. */
-const STOP_ROLES = new Set(['stop', 'stop_entry_only', 'stop_exit_only'])
-
-/** Member roles of platforms, which are nodes or ways. */
-const PLATFORM_ROLES = new Set(['platform', 'platform_entry_only', 'platform_exit_only'])
-
-/** A platform node, or a platform way with its outline and centre. Undefined when its geometry is missing. */
-function platformOf(data: OsmData, type: 'node' | 'way', ref: number): Platform | undefined {
-  if (type === 'node') {
-    const node = data.nodes.get(ref)
-    if (!node || !Number.isFinite(node.lat) || !Number.isFinite(node.lon)) return undefined
-    return { key: `n${ref}`, name: node.tags?.name ?? '', ref: node.tags?.ref ?? '', lat: node.lat, lon: node.lon }
-  }
-  const way = data.ways.get(ref)
-  if (!way) return undefined
-  const outline: [number, number][] = []
-  for (const nodeRef of way.nodes) {
-    const node = data.nodes.get(nodeRef)
-    if (node) outline.push([node.lon, node.lat])
-  }
-  if (outline.length === 0) return undefined
-  const lon = outline.reduce((sum, point) => sum + point[0], 0) / outline.length
-  const lat = outline.reduce((sum, point) => sum + point[1], 0) / outline.length
-  return {
-    key: `w${ref}`,
-    name: way.tags.name ?? '',
-    ref: way.tags.ref ?? '',
-    lat,
-    lon,
-    outline: outline.length > 1 ? outline : undefined,
-  }
-}
-
-/** Builds a route from a relation's track ways and its stop nodes. Ways outside the requested area are included. */
-export function relationRoute(data: OsmData, id: number): RouteSource {
-  const relation = data.relations.get(id)
-  if (!relation) throw new Error(`Relation ${id} is missing from the response`)
-  const lines: [number, number][][] = []
-  // The way each line comes from, in the same order, so routes of one line can share a way.
-  const ways: number[] = []
-  const stops: Stop[] = []
-  const platforms: Platform[] = []
-  const members: RouteMember[] = []
-  for (const member of relation.members) {
-    if (member.type === 'node' || member.type === 'way') {
-      const tags = member.type === 'node' ? data.nodes.get(member.ref)?.tags : data.ways.get(member.ref)?.tags
-      const nodes = member.type === 'way' ? (data.ways.get(member.ref)?.nodes ?? []) : undefined
-      members.push({ type: member.type, ref: member.ref, role: member.role, publicTransport: tags?.public_transport, ...(nodes && { nodes }) })
-    }
-    if (member.type === 'node' && STOP_ROLES.has(member.role)) {
-      const node = data.nodes.get(member.ref)
-      if (node && Number.isFinite(node.lat) && Number.isFinite(node.lon)) {
-        stops.push({ key: `n${member.ref}`, name: node.tags?.name ?? '', lat: node.lat, lon: node.lon, role: member.role })
-      }
-      continue
-    }
-    if ((member.type === 'node' || member.type === 'way') && PLATFORM_ROLES.has(member.role)) {
-      const platform = platformOf(data, member.type, member.ref)
-      if (platform) platforms.push(platform)
-      continue
-    }
-    if (member.type !== 'way' || !TRACK_ROLES.has(member.role)) continue
-    const way = data.ways.get(member.ref)
-    if (!way || !isTrack(way)) continue
-    const line: [number, number][] = []
-    for (const ref of way.nodes) {
-      const node = data.nodes.get(ref)
-      if (node) line.push([node.lon, node.lat])
-    }
-    if (line.length > 1) {
-      lines.push(line)
-      ways.push(member.ref)
-    }
-  }
-  return { id, tags: relation.tags, lines, ways, stops, platforms, version: relation.version, members }
 }
 
 /** The box that holds every line of a route, or nothing when it has no lines. */
@@ -351,20 +232,6 @@ export interface LoadOptions {
   overpassFirst?: boolean
 }
 
-/** A saved route from before stations, way ids or the nodes of its member ways were kept. It is refreshed once, so they appear. */
-function outdatedRoute(value: unknown): boolean {
-  const route = value as { members?: { type: string; nodes?: number[] }[]; stopAreas?: { members: { lat?: number }[] }[] }
-  if (!('stops' in route) || !('ways' in route) || !('platforms' in route) || !Array.isArray(route.members)) return true
-  // Station areas saved before their members had a position are asked again.
-  const areaMembers = (route.stopAreas ?? []).flatMap((area) => area.members)
-  if (areaMembers.length > 0 && areaMembers.every((member) => member.lat === undefined)) return true
-  return route.members.some((member) => member.type === 'way' && !Array.isArray(member.nodes))
-}
-
-function isRoute(value: unknown): value is RouteSource {
-  return typeof value === 'object' && value !== null && Array.isArray((value as RouteSource).lines)
-}
-
 /** Tiles nearest a centre first. */
 function byDistance(centre: { lat: number; lon: number }) {
   return (a: Tile, b: Tile) => distance(centreOf(tileBox(a)), centre) - distance(centreOf(tileBox(b)), centre)
@@ -396,8 +263,8 @@ export class RouteLoader {
   private readonly refreshing = new Set<string>()
   private firstLoad = true
   private readonly inflight = new Map<number, Promise<RouteSource>>()
-  // Tags this editor saved, with the version the server gave them. A copy of the route with an older version is not trusted.
-  private readonly written = new Map<number, { tags: Record<string, string>; version: number }>()
+  // Objects this editor saved, with the version the server gave them. An older copy of one of them is not trusted.
+  private readonly written = new Map<RefKey, OsmElement>()
   private pausedUntil = 0
   private index: Index | undefined
   private opened: Promise<Index> | undefined
@@ -458,7 +325,10 @@ export class RouteLoader {
       .map(([id]) => Number(id))
     const saved = await Promise.all(ids.map((id) => this.store.get(routeKey(id)).catch(() => undefined)))
     throwIfCancelled(signal)
-    return saved.flatMap((entry) => (entry && isRoute(entry.value) ? [entry.value] : []))
+    return saved.flatMap((entry) => {
+      const record = entry && recordFromJson(entry.value)
+      return record ? [deriveRoute(this.reconcile(record))] : []
+    })
   }
 
   private async loadFromOsm(
@@ -538,11 +408,8 @@ export class RouteLoader {
     const onRouteError = (_id: number, error: unknown) => {
       if (!signal.aborted) report({ kind: 'relation', url: this.overpassUrls[0], reason: describeError(error) })
     }
-    const fetchRoute = async (id: number, s: AbortSignal): Promise<RouteSource> => {
-      // The details come from the OSM API, as on the OSM path. Only the IDs came from Overpass.
-      const text = await this.request(relationFullUrl(this.apiUrl, id), s)
-      return relationRoute(parseOsmJson(text), id)
-    }
+    // The details come from the OSM API, as on the OSM path. Only the IDs came from Overpass.
+    const fetchRoute: FetchRoute = async (id, s) => ({ id, data: withRelation(parseOsmJson(await this.request(relationFullUrl(this.apiUrl, id), s)), id) })
     const routes = await this.routesFor(tiles, signal, ctx, fetchRoute, onRouteError)
     if (!signal.aborted && onUpdate) onUpdate({ routes, failures: [...failures] })
     throwIfCancelled(signal)
@@ -554,7 +421,7 @@ export class RouteLoader {
     tiles: Tile[],
     signal: AbortSignal,
     ctx: LoadContext,
-    fetchRoute: (id: number, s: AbortSignal) => Promise<RouteSource>,
+    fetchRoute: FetchRoute,
     onError: (id: number, error: unknown) => void,
   ): Promise<RouteSource[]> {
     const index = await this.ready()
@@ -613,17 +480,21 @@ export class RouteLoader {
   }
 
   /**
-   * Records the tags an upload saved and the version the server gave them. The saved copy is updated too, so the
-   * next load shows the new tags. Copies fetched later with an older version (a lagging API answer, or a request
-   * sent before the upload) are then corrected rather than shown. The saved time is kept, so the copy is refreshed on the usual schedule.
+   * Records objects an upload saved, with the version the server gave them, and puts them in the saved copies of
+   * the given routes, so the next load shows them. Copies fetched later with an older version (a lagging API
+   * answer, or a request sent before the upload) are then corrected rather than shown. The saved time is kept, so
+   * the copies are refreshed on the usual schedule.
    */
-  async updateRouteTags(id: number, tags: Record<string, string>, version?: number): Promise<void> {
-    if (version !== undefined) this.written.set(id, { tags, version })
-    const key = routeKey(id)
-    const saved = await this.store.get(key).catch(() => undefined)
-    if (!saved || !isRoute(saved.value)) return
-    const value = version === undefined ? { ...saved.value, tags } : { ...saved.value, tags, version }
-    await this.store.set(key, { value, savedAt: saved.savedAt })
+  async saveElements(elements: OsmElement[], routeIds: Iterable<number>): Promise<void> {
+    for (const element of elements) if (element.version !== undefined) this.written.set(keyOf(element), element)
+    const replacements = new Map(elements.map((element) => [keyOf(element), element]))
+    for (const id of new Set(routeIds)) {
+      const saved = await this.store.get(routeKey(id)).catch(() => undefined)
+      const record = saved && recordFromJson(saved.value)
+      if (!saved || !record) continue
+      const updated = withReplaced(record, replacements)
+      if (updated !== record) await this.store.set(routeKey(id), { value: recordToJson(updated), savedAt: saved.savedAt })
+    }
   }
 
   /**
@@ -632,10 +503,10 @@ export class RouteLoader {
    */
   async fresh(id: number, signal: AbortSignal): Promise<RouteSource> {
     const index = await this.ready()
-    const value = await this.withMaster((routeId, s) => this.fetchRouteOsm(routeId, s))(id, signal)
-    await this.saveRoute(index, id, value, this.now())
+    const record = await this.withMaster((routeId, s) => this.fetchRouteOsm(routeId, s))(id, signal)
+    await this.saveRoute(index, record, this.now())
     await this.flush()
-    return value
+    return deriveRoute(record)
   }
 
   /**
@@ -653,13 +524,13 @@ export class RouteLoader {
         if (signal.aborted) throw error
       }
     }
-    const fetchRoute = this.withMaster(async (id, s) => relationRoute(parseOsmJson(await this.request(relationFullUrl(this.apiUrl, id), s)), id))
+    const fetchRoute = this.withMaster(async (id, s) => ({ id, data: withRelation(parseOsmJson(await this.request(relationFullUrl(this.apiUrl, id), s)), id) }))
     const routes: RouteSource[] = []
     for (const id of ids) {
       try {
-        const route = await fetchRoute(id, signal)
-        await this.saveRoute(index, id, route, this.now())
-        routes.push(route)
+        const record = await fetchRoute(id, signal)
+        await this.saveRoute(index, record, this.now())
+        routes.push(deriveRoute(record))
       } catch (error) {
         if (signal.aborted) throw error
         console.error(`Could not reload route ${id}:`, error)
@@ -669,36 +540,34 @@ export class RouteLoader {
     return routes
   }
 
-  /** The route as the server's copy should be read: a copy older than what this editor last saved gets the saved tags. */
-  private reconcile(route: RouteSource): RouteSource {
-    const saved = this.written.get(route.id)
-    if (!saved || (route.version !== undefined && route.version >= saved.version)) return route
-    return { ...route, tags: saved.tags, version: saved.version }
-  }
-
-  /** Replaces the tags of a route's route_master in the saved route, after an upload. */
-  async updateMasterTags(routeId: number, tags: Record<string, string>): Promise<void> {
-    const route = await this.store.get(routeKey(routeId)).catch(() => undefined)
-    if (route && isRoute(route.value) && route.value.master) {
-      await this.store.set(routeKey(routeId), { value: { ...route.value, master: { ...route.value.master, tags } }, savedAt: route.savedAt })
+  /** The record as the server's copy should be read: objects older than what this editor last saved are replaced by the saved ones. */
+  private reconcile(record: RouteRecord): RouteRecord {
+    if (this.written.size === 0) return record
+    const newer = new Map<RefKey, OsmElement>()
+    for (const [key, saved] of this.written) {
+      const current = recordElement(record, key)
+      if (current && (current.version === undefined || current.version < saved.version!)) newer.set(key, saved)
     }
+    return withReplaced(record, newer)
   }
 
   /** One route by its relation id, with its route_master, for a line that is named in a link. */
-  route(id: number, signal: AbortSignal): Promise<RouteSource> {
-    return this.withMaster((routeId, s) => this.fetchRouteOsm(routeId, s))(id, signal)
+  async route(id: number, signal: AbortSignal): Promise<RouteSource> {
+    return deriveRoute(await this.withMaster((routeId, s) => this.fetchRouteOsm(routeId, s))(id, signal))
   }
 
-  private async fetchRouteOsm(id: number, signal: AbortSignal): Promise<RouteSource> {
+  private async fetchRouteOsm(id: number, signal: AbortSignal): Promise<RouteRecord> {
     const text = await this.requestOrMirror(relationFullUrl(this.apiUrl, id), overpassRelationQuery(id), signal)
-    return relationRoute(parseOsmJson(text), id)
+    return { id, data: withRelation(parseOsmJson(text), id) }
   }
 
   /** A route from the store when it is saved, otherwise from the network. Concurrent asks for one route share one request. */
   private routeFor(index: Index, id: number, signal: AbortSignal, force: boolean, fetchRoute: FetchRoute): Promise<RouteSource> {
     const pending = this.inflight.get(id)
     if (pending) return pending
-    const task = this.resolveRoute(index, id, signal, force, this.withMaster(fetchRoute)).finally(() => this.inflight.delete(id))
+    const task = this.resolveRoute(index, id, signal, force, this.withMaster(fetchRoute))
+      .then(deriveRoute)
+      .finally(() => this.inflight.delete(id))
     this.inflight.set(id, task)
     return task
   }
@@ -706,92 +575,56 @@ export class RouteLoader {
   /** Fetches a route, then its route_master and its station areas. A failed lookup leaves that part unchecked. */
   private withMaster(fetchRoute: FetchRoute): FetchRoute {
     return async (id, signal) => {
-      const route = this.reconcile(await fetchRoute(id, signal))
+      const record = await fetchRoute(id, signal)
       const master = await this.masterOf(id, signal)
-      if (master !== undefined) route.master = master
-      route.stopAreas = await this.stopAreasOf(route, signal)
-      return route
+      if (master !== undefined) record.master = master
+      record.stopAreas = await this.stopAreasOf(record, signal)
+      return this.reconcile(record)
     }
   }
 
   /**
-   * The station areas that hold a stop or platform of the route, asked from the API for each stop and platform.
-   * Each answer lists the area with all its members. The members' names and kinds come in batches. A failed
-   * ask keeps the areas found so far.
+   * The station areas that hold a stop or platform of the route, asked from the API for each stop and platform,
+   * with the objects of their members. Each answer lists the area with all its members. The member objects come
+   * in batches. A failed ask keeps what was found so far.
    */
-  private async stopAreasOf(route: RouteSource, signal: AbortSignal): Promise<StopArea[]> {
+  private async stopAreasOf(record: RouteRecord, signal: AbortSignal): Promise<OsmData> {
+    const route = relationRoute(record.data, record.id)
     const keys = new Set([...(route.stops ?? []), ...(route.platforms ?? [])].map((item) => item.key))
-    const areas = new Map<number, StopArea>()
-    for (const key of keys) {
-      const type = key.startsWith('w') ? 'way' : 'node'
+    const data = emptyData()
+    for (const ref of [...keys].map(parseRefKey)) {
+      if (!ref) continue
       try {
-        const text = await this.request(`${this.apiUrl}/api/0.6/${type}/${key.slice(1)}/relations.json`, signal)
-        for (const [id, relation] of parseOsmJson(text).relations) {
-          if (relation.tags.public_transport !== 'stop_area' || areas.has(id)) continue
-          const members = relation.members
-            .filter((member) => member.type === 'node' || member.type === 'way')
-            .map((member) => ({ key: `${member.type === 'node' ? 'n' : 'w'}${member.ref}`, role: member.role }))
-          areas.set(id, { id, name: relation.tags.name ?? '', members })
+        const text = await this.request(`${this.apiUrl}/api/0.6/${ref.type}/${ref.id}/relations.json`, signal)
+        for (const relation of parseOsmJson(text).relations.values()) {
+          if (relation.tags.public_transport === 'stop_area' && !data.relations.has(relation.id)) data.relations.set(relation.id, relation)
         }
       } catch (error) {
         if (signal.aborted) throw error
         break
       }
     }
-    const objects = await this.memberObjects([...new Set([...areas.values()].flatMap((area) => area.members.map((member) => member.key)))], signal)
-    return [...areas.values()].map((area) => ({
-      ...area,
-      members: area.members.map((member) => {
-        const object = objects.get(member.key)
-        return { ...member, name: object?.tags.name ?? '', kind: memberKind(object?.tags), ...(object?.lat !== undefined && { lat: object.lat, lon: object.lon }), ...(object?.outline && { outline: object.outline }) }
-      }),
-    }))
-  }
-
-  /**
-   * The tags and position of the nodes and ways with these keys, asked in batches of 100 for each kind of object.
-   * A way has its outline and the middle of it as its position, from the coordinates of its nodes.
-   */
-  private async memberObjects(keys: string[], signal: AbortSignal): Promise<Map<string, MemberObject>> {
-    const objects = new Map<string, MemberObject>()
-    const batch = 100
-    const wayNodes = new Map<string, number[]>()
-    const coordinates = new Map<number, [number, number]>()
-    const ask = async (type: 'node' | 'way', ids: (string | number)[]) => {
-      for (let start = 0; start < ids.length; start += batch) {
-        const text = await this.request(`${this.apiUrl}/api/0.6/${type}s.json?${type}s=${ids.slice(start, start + batch).join(',')}`, signal)
-        const data = parseOsmJson(text)
-        if (type === 'node') {
-          for (const [id, node] of data.nodes) {
-            coordinates.set(id, [node.lon, node.lat])
-            const key = `n${id}`
-            if (keys.includes(key)) objects.set(key, { tags: node.tags ?? {}, lat: node.lat, lon: node.lon })
-          }
-        } else {
-          for (const [id, way] of data.ways) {
-            objects.set(`w${id}`, { tags: way.tags })
-            wayNodes.set(`w${id}`, way.nodes)
-          }
-        }
-      }
-    }
+    const members = [...data.relations.values()].flatMap((relation) => relation.members)
     try {
-      await ask('node', keys.filter((key) => key.startsWith('n')).map((key) => key.slice(1)))
-      await ask('way', keys.filter((key) => key.startsWith('w')).map((key) => key.slice(1)))
-      const missing = [...new Set([...wayNodes.values()].flat())].filter((id) => !coordinates.has(id))
-      await ask('node', missing)
+      await this.fetchObjects(data, 'node', members.filter((member) => member.type === 'node').map((member) => member.ref), signal)
+      await this.fetchObjects(data, 'way', members.filter((member) => member.type === 'way').map((member) => member.ref), signal)
+      const missing = [...data.ways.values()].flatMap((way) => way.nodes).filter((id) => !data.nodes.has(id))
+      await this.fetchObjects(data, 'node', missing, signal)
     } catch (error) {
       if (signal.aborted) throw error
     }
-    for (const [key, nodes] of wayNodes) {
-      const outline = nodes.map((id) => coordinates.get(id)).filter((point): point is [number, number] => point !== undefined)
-      const object = objects.get(key)
-      if (!object || outline.length === 0) continue
-      object.outline = outline
-      object.lon = outline.reduce((sum, point) => sum + point[0], 0) / outline.length
-      object.lat = outline.reduce((sum, point) => sum + point[1], 0) / outline.length
+    return data
+  }
+
+  /** Adds the nodes or ways with these ids to the data, asked in batches of 100. */
+  private async fetchObjects(data: OsmData, type: 'node' | 'way', ids: number[], signal: AbortSignal): Promise<void> {
+    const unique = [...new Set(ids)]
+    for (let start = 0; start < unique.length; start += 100) {
+      const text = await this.request(`${this.apiUrl}/api/0.6/${type}s.json?${type}s=${unique.slice(start, start + 100).join(',')}`, signal)
+      const answer = parseOsmJson(text)
+      for (const node of answer.nodes.values()) data.nodes.set(node.id, node)
+      for (const way of answer.ways.values()) data.ways.set(way.id, way)
     }
-    return objects
   }
 
   /**
@@ -799,7 +632,7 @@ export class RouteLoader {
    * route has none, or undefined when the OSM API could not answer. The master is saved with its route, not
    * on its own, so a separate master copy could not go stale and keep showing old tags after an edit.
    */
-  private async masterOf(id: number, signal: AbortSignal): Promise<RouteMaster | null | undefined> {
+  private async masterOf(id: number, signal: AbortSignal): Promise<RouteRecord['master']> {
     try {
       const text = await this.request(`${this.apiUrl}/api/0.6/relation/${id}/relations.json`, signal)
       return routeMasterOf(parseOsmJson(text))
@@ -809,36 +642,31 @@ export class RouteLoader {
     }
   }
 
-  private async resolveRoute(
-    index: Index,
-    id: number,
-    signal: AbortSignal,
-    force: boolean,
-    fetchRoute: (id: number, s: AbortSignal) => Promise<RouteSource>,
-  ): Promise<RouteSource> {
+  private async resolveRoute(index: Index, id: number, signal: AbortSignal, force: boolean, fetchRoute: FetchRoute): Promise<RouteRecord> {
     if (!force && index.routes[id]) {
       const saved = await this.store.get(routeKey(id)).catch(() => undefined)
-      if (saved && isRoute(saved.value)) {
+      const record = saved && recordFromJson(saved.value)
+      if (saved && record) {
         index.routes[id].used = this.now()
         this.indexDirty = true
-        if (this.now() - saved.savedAt >= STALE_MS || outdatedRoute(saved.value)) void this.refreshRoute(index, id, fetchRoute)
-        return this.reconcile(saved.value)
+        if (this.now() - saved.savedAt >= STALE_MS) void this.refreshRoute(index, id, fetchRoute)
+        return this.reconcile(record)
       }
     }
     throwIfCancelled(signal)
-    const value = await fetchRoute(id, signal)
-    await this.saveRoute(index, id, value, this.now())
-    return value
+    const record = await fetchRoute(id, signal)
+    await this.saveRoute(index, record, this.now())
+    return record
   }
 
-  private async refreshRoute(index: Index, id: number, fetchRoute: (id: number, s: AbortSignal) => Promise<RouteSource>): Promise<void> {
+  private async refreshRoute(index: Index, id: number, fetchRoute: FetchRoute): Promise<void> {
     const key = routeKey(id)
     // One refresh per route at a time: the older copy is still stale after a view, so later views would ask again.
     if (this.refreshing.has(key)) return
     this.refreshing.add(key)
     try {
       await this.sleep(REFRESH_DELAY_MS, new AbortController().signal)
-      await this.saveRoute(index, id, await fetchRoute(id, new AbortController().signal), this.now())
+      await this.saveRoute(index, await fetchRoute(id, new AbortController().signal), this.now())
     } catch {
       // The older copy stays saved until a later load succeeds.
     } finally {
@@ -950,11 +778,12 @@ export class RouteLoader {
     await this.put(cellStoreKey(key), cell, this.now())
   }
 
-  private saveRoute(index: Index, id: number, value: RouteSource, savedAt: number): Promise<void> {
+  private saveRoute(index: Index, record: RouteRecord, savedAt: number): Promise<void> {
     return this.serial(async () => {
-      index.routes[id] = { bytes: JSON.stringify(value).length, used: this.now(), box: routeBox(value) }
+      const value = recordToJson(record)
+      index.routes[record.id] = { bytes: JSON.stringify(value).length, used: this.now(), box: routeBox(relationRoute(record.data, record.id)) }
       this.indexDirty = true
-      await this.put(routeKey(id), value, savedAt)
+      await this.put(routeKey(record.id), value, savedAt)
     })
   }
 
@@ -1000,19 +829,37 @@ export class RouteLoader {
         // Nothing is removed unless the move finished. The next page load tries again.
       }
     }
+    if (index.routeFormat !== ROUTE_PREFIX) {
+      try {
+        await this.dropOldRoutes(index)
+      } catch {
+        // The next page load tries again.
+      }
+    }
     return index
   }
 
-  /** Moves version 1 entries (one per route, and one per quarter of a tile) into the current format, then removes them. */
+  /** Removes routes saved in an older format. They are fetched again when they are shown. */
+  private async dropOldRoutes(index: Index): Promise<void> {
+    for (const prefix of OLD_ROUTE_PREFIXES) {
+      for (const [key] of (await this.store.scan?.(prefix)) ?? []) await this.drop(key)
+    }
+    for (const id of Object.keys(index.routes)) {
+      if (!(await this.store.get(routeKey(Number(id))).catch(() => undefined))) delete index.routes[id]
+    }
+    index.routeFormat = ROUTE_PREFIX
+    this.indexDirty = true
+    await this.flush()
+  }
+
+  /** Moves version 1 tile entries (one per quarter of a tile) into the current format, then removes them. Version 1 routes are removed. */
   private async migrate(index: Index): Promise<void> {
     const entries: [string, Entry][] = (await this.store.scan?.('')) ?? []
     const legacy: string[] = []
     const quarters = new Map<string, { ids: (number[] | undefined)[]; saved: number }>()
     for (const [key, entry] of entries) {
-      if (key.startsWith(LEGACY_ROUTE_PREFIX)) {
+      if (OLD_ROUTE_PREFIXES.some((prefix) => key.startsWith(prefix))) {
         legacy.push(key)
-        const id = Number(key.slice(LEGACY_ROUTE_PREFIX.length))
-        if (Number.isFinite(id) && isRoute(entry.value)) await this.saveRoute(index, id, entry.value, entry.savedAt)
       } else if (key.startsWith(LEGACY_TILE_PREFIX)) {
         legacy.push(key)
         const [, zoom, x, y, quarter] = key.split('/')
@@ -1217,14 +1064,12 @@ function routeKey(id: number): string {
   return `${ROUTE_PREFIX}${id}`
 }
 
-type FetchRoute = (id: number, s: AbortSignal) => Promise<RouteSource>
+type FetchRoute = (id: number, s: AbortSignal) => Promise<RouteRecord>
 
-/** The route_master in the parent relations of a route, or null when there is none. Relations are read in id order. */
-export function routeMasterOf(data: OsmData): RouteMaster | null {
-  for (const [id, relation] of [...data.relations].sort(([a], [b]) => a - b)) {
-    if (relation.tags.type === 'route_master') return { id, tags: relation.tags }
-  }
-  return null
+/** The data of a relation/{id}/full answer, after checking that it holds the relation. */
+function withRelation(data: OsmData, id: number): OsmData {
+  if (!data.relations.has(id)) throw new Error(`Relation ${id} is missing from the response`)
+  return data
 }
 
 function cellStoreKey(key: string): string {

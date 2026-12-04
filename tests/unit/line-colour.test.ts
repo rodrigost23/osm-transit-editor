@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { linesToGeoJSON, type RouteSource } from '@/core/data/geojson'
+import { linesToGeoJSON } from '@/core/data/geojson'
+import { type RouteSource } from '@/core/data/route'
 
 const track: [number, number][] = [
   [-43.19, -22.9],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { RouteSource } from '@/core/data/geojson'
+import type { RouteSource } from '@/core/data/route'
 import { groupByMode } from '@/core/data/lines'
 
 function route(id: number, tags: Record<string, string>): RouteSource {

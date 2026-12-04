@@ -2,7 +2,9 @@
 // which edits the route_master. A route's page has Stations, Tags and Issues, and lights only that route on the map.
 import { useState } from 'react'
 import { ArrowLeftRight, ExternalLink } from 'lucide-react'
-import { modeLabel, type RouteSource, type Stop } from '@/core/data/geojson'
+import { modeLabel } from '@/core/data/geojson'
+import { masterElement, routeElement, type RouteSource, type Stop } from '@/core/data/route'
+import { refKey, type RefKey } from '@/core/osm/model'
 import { lineColour, lineHeader } from '@/core/data/lines'
 import { ROUTE_SET } from '@/core/osm/route-fields'
 import { checkTags, type TagEntry } from '@/core/osm/tags'
@@ -49,10 +51,10 @@ export interface LineViewProps {
   /** Fetches this line again from the OSM API. */
   onReload: () => void
   reloading: boolean
-  /** The server's tags for a relation before its pending edits, or undefined. */
-  baseOf: (relationId: number) => Record<string, string> | undefined
-  /** Applies tags to a relation as an edit. The same coalesce key joins consecutive edits into one undo step. */
-  onEdit: (relationId: number, current: Record<string, string>, tags: Record<string, string>, coalesce: string | null, name: string) => void
+  /** The server's tags for an object before its pending edits, or undefined. */
+  baseOf: (key: RefKey) => Record<string, string> | undefined
+  /** Applies an edited copy of an object as an edit. The same coalesce key joins consecutive edits into one undo step. */
+  onEdit: TagsFormProps['onEdit']
 }
 
 export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute, onChooseStop, onFocusIssue, onBack, onReload, reloading, baseOf, onEdit }: LineViewProps) {
@@ -62,7 +64,7 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
   const [loggedIn] = useState(() => loadToken(browserStorage('localStorage')) !== null)
   const current = variants.find((variant) => variant.id === line.id) ?? line
   const header = lineHeader(line)
-  const master = line.master ?? null
+  const master = masterElement(line)
   const colour = lineColour(header)
   // Network and operator values the line's routes already use, offered as suggestions.
   const suggestions: TagsFormProps['suggestions'] = {
@@ -71,11 +73,14 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
   }
 
   // A line edit that changes a shared tag is applied to each route too, when the box is ticked.
-  const editLine: TagsFormProps['onEdit'] = (relationId, currentTags, tags, coalesce, name) => {
-    onEdit(relationId, currentTags, tags, coalesce, name)
-    if (!alsoRoutes || master === null || relationId !== master.id) return
+  const editLine: TagsFormProps['onEdit'] = (currentElement, after, coalesce, name) => {
+    onEdit(currentElement, after, coalesce, name)
+    if (!alsoRoutes || master === null || currentElement.type !== 'relation' || currentElement.id !== master.id) return
+    const currentTags = currentElement.tags
+    const tags = after.tags
     for (const route of variants) {
-      const next = { ...route.tags }
+      const element = routeElement(route)
+      const next = { ...element.tags }
       let changed = false
       for (const key of SHARED_KEYS) {
         if ((currentTags[key] ?? '') === (tags[key] ?? '')) continue
@@ -84,7 +89,7 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
         else next[key] = tags[key]
       }
       // A route keeps its own name: the master's "(master)" label is not its name.
-      if (changed) onEdit(route.id, route.tags, next, coalesce, route.tags.name || route.tags.ref || `Relation ${route.id}`)
+      if (changed) onEdit(element, { ...element, tags: next }, coalesce, route.tags.name || route.tags.ref || `Relation ${route.id}`)
     }
   }
 
@@ -137,7 +142,7 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
               routeCount={variants.length}
               alsoRoutes={alsoRoutes}
               onAlsoRoutesChange={setAlsoRoutes}
-              base={baseOf(master.id)}
+              base={baseOf(refKey('relation', master.id))}
               loggedIn={loggedIn}
               suggestions={suggestions}
               onEdit={editLine}
@@ -209,7 +214,7 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
       {section === 'stations' && <StationsSection stops={stops} variants={variants} current={current} onChooseStop={onChooseStop} />}
       {section === 'tags' && (
         <div className="flex min-h-0 flex-1 flex-col">
-          <TagsForm key={current.id} id={current.id} tags={current.tags} base={baseOf(current.id)} set={ROUTE_SET} loggedIn={loggedIn} label="" suggestions={suggestions} onEdit={onEdit} />
+          <TagsForm key={current.id} element={routeElement(current)} base={baseOf(refKey('relation', current.id))} set={ROUTE_SET} loggedIn={loggedIn} label="" suggestions={suggestions} onEdit={onEdit} />
         </div>
       )}
       {section === 'issues' && <IssuesSection structure={structure} tags={tagProblems} onOpen={(issue) => issue.at && onFocusIssue(issue.at)} />}

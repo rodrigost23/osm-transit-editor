@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react'
-import type { RouteSource } from '@/core/data/geojson'
+import type { RouteSource } from '@/core/data/route'
 import { directionLabel } from '@/ui/format'
 import { groupVariants } from './variants'
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolveColour } from '@/core/data/colour'
-import { RouteChangeTracker, routesToGeoJSON, type RouteSource } from '@/core/data/geojson'
+import { RouteChangeTracker, routesToGeoJSON } from '@/core/data/geojson'
+import { type RouteSource } from '@/core/data/route'
 
 describe('resolveColour', () => {
   it('keeps valid hex colours', () => {

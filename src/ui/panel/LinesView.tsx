@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import { cn } from '@/lib/utils'
-import { modeLabel, modeName, type RouteSource } from '@/core/data/geojson'
+import { modeLabel, modeName } from '@/core/data/geojson'
+import { type RouteSource } from '@/core/data/route'
 import { groupByMode, lineColour, lineHeader, lineKey } from '@/core/data/lines'
 import { displayLineName } from '@/ui/format'
 import { LineBadge } from '@/ui/components/LineBadge'

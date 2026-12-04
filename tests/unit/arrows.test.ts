@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { arrowRoutes, arrowsToGeoJSON, routePaths, unselectedArrowRoutes } from '@/core/data/arrows'
-import type { RouteSource } from '@/core/data/geojson'
+import type { RouteSource } from '@/core/data/route'
 
 function route(id: number, ways: number[], lines: [number, number][][]): RouteSource {
   return { id, tags: { route: 'subway', colour: '#ff0000' }, lines, ways }
