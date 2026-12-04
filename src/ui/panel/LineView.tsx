@@ -112,10 +112,11 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
                       {master.id}
                     </a>
                   </>
-                ) : (
+                ) : variants.length > 1 ? (
                   'No route_master'
-                )}{' '}
-                · {variants.length} route{variants.length === 1 ? '' : 's'}
+                ) : null}
+                {master || variants.length > 1 ? ' · ' : ''}
+                {variants.length} route{variants.length === 1 ? '' : 's'}
               </span>
             }
             backTrailing={<ReloadButton loading={reloading} onClick={onReload} />}
@@ -175,7 +176,7 @@ export function LineView({ line, variants, routeOpen, onOpenRoute, onCloseRoute,
         <PanelHeader
           back={{ label: displayLineName(header), onClick: onCloseRoute }}
           backTrailing={<ReloadButton loading={reloading} onClick={onReload} />}
-          leading={<LineBadge colour={colour} reference={header.tags.ref || '?'} className="mt-0.5 min-w-7 text-[13px]" />}
+          leading={<LineBadge colour={lineColour(current)} reference={current.tags.ref || '?'} className="mt-0.5 min-w-7 text-[13px]" />}
           title={<span title={label.why}>{label.text}</span>}
           subtitle={
             <span className="ui-code">

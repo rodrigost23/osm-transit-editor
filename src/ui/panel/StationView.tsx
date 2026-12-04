@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { CircleDot, DoorOpen, LogIn, LogOut } from 'lucide-react'
 import { entranceUse, lineColourTag, type StationDetails } from '@/core/data/geojson'
 import { stopAreaOf, type Platform, type RouteSource, type Stop, type StopAreaMember } from '@/core/data/route'
+import { isPlatformRole } from '@/core/osm/ptv2'
 import { resolveColour } from '@/core/data/colour'
 import { displayStopName, routeLabel } from '@/ui/format'
 import { cn } from '@/lib/utils'
@@ -82,8 +83,14 @@ function Heading({ children }: { children: ReactNode }) {
   return <h3 className="text-caption pt-1 font-semibold tracking-wide text-ink-subtle uppercase">{children}</h3>
 }
 
-function platformRows(platforms: readonly Platform[]): ReactNode {
-  if (platforms.length === 0) return <Row marker="platform" name="No platform on the map" dashed />
+/** True when the route lists platform members that were not loaded, so a missing platform may only be missing from the data at hand. */
+function hasUnloadedPlatforms(route: RouteSource): boolean {
+  const listed = (route.members ?? []).filter((member) => isPlatformRole(member.role)).length
+  return listed > (route.platforms ?? []).length
+}
+
+function platformRows(platforms: readonly Platform[], route: RouteSource): ReactNode {
+  if (platforms.length === 0) return <Row marker="platform" name={hasUnloadedPlatforms(route) ? 'Platform not loaded yet' : 'No platform in OSM'} dashed />
   return platforms.map((platform) => <Row key={platform.key} marker="platform" name={platform.name || 'Platform'} caption={platform.ref ? `ref ${platform.ref}` : undefined} />)
 }
 
@@ -130,13 +137,13 @@ export function StationView({ stop, route, details, position, total, lineName, o
 
         <Card title={routeLabel(route, siblings).text} hint={routeLabel(route, siblings).why} tag="this route" colour={colour} current>
           <Row marker="stop" name={displayStopName(stop.name) || 'Stop'} caption="Stop" role={stop.role} note={roleNote(stop.role)} />
-          {platformRows(details.platforms)}
+          {platformRows(details.platforms, route)}
         </Card>
 
         {others.map(({ route: other, stop: otherStop, platforms }) => (
           <Card key={other.id} title={routeLabel(other, siblings).text} hint={routeLabel(other, siblings).why} tag="other route" colour={colour}>
             <Row marker="stop" name={displayStopName(otherStop.name) || 'Stop'} caption="Stop" role={otherStop.role} note={roleNote(otherStop.role)} />
-            {platforms.length > 0 && platformRows(platforms)}
+            {platforms.length > 0 && platformRows(platforms, other)}
           </Card>
         ))}
 
