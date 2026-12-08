@@ -527,7 +527,11 @@ export function MapView({
       if (!selected) return
       const key = lineKey(selected)
       const ids = [...seen.values()].filter((route) => lineKey(route) === key).map((route) => route.id)
-      const routes = await loader.reloadLine(ids, selected.master?.id, new AbortController().signal)
+      const { routes, gone } = await loader.reloadLine(ids, selected.master?.id, new AbortController().signal)
+      for (const id of gone) {
+        seen.delete(id)
+        server.delete(id)
+      }
       for (const route of routes) seen.set(route.id, adopt(route))
       setKnown([...seen.values()])
       redraw.current()

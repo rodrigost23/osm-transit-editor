@@ -28,8 +28,33 @@ describe('reloadLine', () => {
       now: () => 0,
       overpassUrls: ['https://mirror.test/api/interpreter'],
     })
-    const routes = await loader.reloadLine([7], undefined, new AbortController().signal)
+    const { routes, gone } = await loader.reloadLine([7], undefined, new AbortController().signal)
     expect(routes).toEqual([])
+    expect(gone).toEqual([7])
     expect(calls.every((url) => url.startsWith(API))).toBe(true)
+  })
+
+  it('skips the HTTP cache and keeps no object that left the relation', async () => {
+    const inits: (RequestInit | undefined)[] = []
+    let full = FULL
+    const fetchFn = async (url: string, init?: RequestInit): Promise<Response> => {
+      inits.push(init)
+      if (url.includes('/relation/7/full.json')) return new Response(full)
+      return new Response(JSON.stringify({ elements: [] }))
+    }
+    const loader = new RouteLoader(API, { fetchFn, store: new MemoryStore(50), storage: undefined, sleep: async () => {}, now: () => 0, overpassUrls: [] })
+    await loader.reloadLine([7], undefined, new AbortController().signal)
+    full = JSON.stringify({
+      elements: [
+        { type: 'node', id: 3, lat: -22.9, lon: -43.19 },
+        { type: 'node', id: 4, lat: -22.91, lon: -43.18 },
+        { type: 'way', id: 11, nodes: [3, 4] },
+        { type: 'relation', id: 7, members: [{ type: 'way', ref: 11, role: '' }], tags: { route: 'subway', ref: '1' } },
+      ],
+    })
+    const { routes } = await loader.reloadLine([7], undefined, new AbortController().signal)
+    expect(inits.every((init) => init?.cache === 'no-store')).toBe(true)
+    expect([...routes[0].raw!.data.ways.keys()]).toEqual([11])
+    expect([...routes[0].raw!.data.nodes.keys()].sort()).toEqual([3, 4])
   })
 })

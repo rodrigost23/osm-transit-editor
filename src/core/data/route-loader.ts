@@ -264,6 +264,7 @@ export class RouteLoader {
   private firstLoad = true
   private readonly inflight = new Map<number, Promise<RouteSource>>()
   // Objects this editor saved, with the version the server gave them. An older copy of one of them is not trusted.
+  private cacheMode: RequestCache | undefined
   private readonly written = new Map<RefKey, OsmElement>()
   private pausedUntil = 0
   private index: Index | undefined
@@ -513,7 +514,17 @@ export class RouteLoader {
    * Fetches a line again from the OSM API alone, never the Overpass mirrors: the given routes, plus the routes
    * the line's route_master lists. Saved copies are replaced. A route that cannot be fetched is left out.
    */
-  async reloadLine(routeIds: number[], masterId: number | undefined, signal: AbortSignal): Promise<RouteSource[]> {
+  async reloadLine(routeIds: number[], masterId: number | undefined, signal: AbortSignal): Promise<{ routes: RouteSource[]; gone: number[] }> {
+    // Every request of a reload skips the browser's HTTP cache, so no object is read from an older answer.
+    this.cacheMode = 'no-store'
+    try {
+      return await this.reloadLineNow(routeIds, masterId, signal)
+    } finally {
+      this.cacheMode = undefined
+    }
+  }
+
+  private async reloadLineNow(routeIds: number[], masterId: number | undefined, signal: AbortSignal): Promise<{ routes: RouteSource[]; gone: number[] }> {
     const index = await this.ready()
     const ids = new Set(routeIds)
     if (masterId !== undefined) {
@@ -526,6 +537,7 @@ export class RouteLoader {
     }
     const fetchRoute = this.withMaster(async (id, s) => ({ id, data: withRelation(parseOsmJson(await this.request(relationFullUrl(this.apiUrl, id), s)), id) }))
     const routes: RouteSource[] = []
+    const gone: number[] = []
     for (const id of ids) {
       try {
         const record = await fetchRoute(id, signal)
@@ -533,11 +545,19 @@ export class RouteLoader {
         routes.push(deriveRoute(record))
       } catch (error) {
         if (signal.aborted) throw error
+        if (error instanceof OsmHttpError && (error.status === 404 || error.status === 410)) {
+          // The relation was deleted: its saved copy goes, so it is not shown from the store again.
+          delete index.routes[id]
+          this.indexDirty = true
+          await this.drop(routeKey(id))
+          gone.push(id)
+          continue
+        }
         console.error(`Could not reload route ${id}:`, error)
       }
     }
     await this.flush()
-    return routes
+    return { routes, gone }
   }
 
   /** The record as the server's copy should be read: objects older than what this editor last saved are replaced by the saved ones. */
@@ -1012,7 +1032,7 @@ export class RouteLoader {
       controller.abort()
     }, REQUEST_TIMEOUT_MS)
     try {
-      const response = await this.fetchFn(url, { signal: controller.signal })
+      const response = await this.fetchFn(url, this.cacheMode ? { signal: controller.signal, cache: this.cacheMode } : { signal: controller.signal })
       if (!response.ok) {
         if (!mirror && COOLING_STATUS.has(response.status)) this.cool(retryAfterMs(response))
         throw new OsmHttpError(response.status)
